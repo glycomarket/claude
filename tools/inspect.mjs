@@ -40,7 +40,7 @@ const frames = async n => { const f0 = await page.evaluate(() => window.__frames
 const SHOTS = [
   ['1-salle-et-chef', null],
   ['2-violons-gros-plan', [[-1.15, 1.32, 4.75], [-2.2, .95, 3.92], 42]],
-  ['3-cuivres-eclairage', [[-1.2, 2.25, -.05], [-1.35, 1.55, -2.55], 46]]
+  ['3-cuivres-eclairage', [[-2.15, 3.3, .35], [-2.6, 1.45, -1.9], 48]]
 ];
 await page.evaluate(() => { window.__app.shot(null); });
 await frames(4);

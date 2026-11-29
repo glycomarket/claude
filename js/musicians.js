@@ -309,7 +309,7 @@ function standParts(h = 1) {
   return {
     stand: [P(G.cyl, 0xffffff, [0, .45 * h, 0], [0, 0, 0], [.011, .9 * h, .011], 'metalBlack'), ...[0, 1, 2].map(i => P(G.cyl, 0xffffff, [Math.sin(i * 2.09) * .13, .06, Math.cos(i * 2.09) * .13], [Math.cos(i * 2.09) * .9, 0, -Math.sin(i * 2.09) * .9], [.008, .32, .008], 'metalBlack')),
       P(G.box, 0xffffff, [0, .95 * h, .006], [.55, 0, 0], [.42, .28, .01], 'metalBlack'), P(G.box, 0xffffff, [0, .95 * h - .14 * Math.cos(.55) + .004, .006 + .14 * Math.sin(.55) + .012], [.55, 0, 0], [.42, .012, .03], 'metalBlack'),
-      P(G.cyl, 0xffffff, [0, .95 * h + .16, -.02], [.9, 0, 0], [.004, .14, .004], 'goldPlain'), P(G.cyl, 0xffffff, [0, .95 * h + .2, -.095], [Math.PI / 2 + .55, 0, 0], [.022, .14, .022], 'goldPlain')],
+      P(G.cyl, 0xffffff, [0, .95 * h + .16, -.02], [.9, 0, 0], [.004, .14, .004], 'goldPlain'), P(G.cyl, 0xffffff, [0, .95 * h + .2, -.095], [Math.PI / 2 + .55, 0, 0], [.014, .13, .014], 'metalBlack')],
     lamp: [P(G.box, 0xffffff, [0, .95 * h + .195, -.09], [.55, 0, 0], [.12, .008, .022], 'lamp')]
   };
 }
@@ -500,9 +500,9 @@ export function buildOrchestra(sc) {
     list.forEach((mx, i) => sheets.setMatrixAt(i, mx)); sheets.receiveShadow = true; scene.add(sheets);
   }
   // halos des lampes de pupitre
-  const lampGlow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glowTex(), color: new THREE.Color(1, .82, .55), transparent: true, opacity: .22, depthWrite: false, blending: THREE.AdditiveBlending }), sheetMats.treble.length + sheetMats.bass.length);
+  const lampGlow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glowTex(), color: new THREE.Color(1, .82, .55), transparent: true, opacity: .1, depthWrite: false, blending: THREE.AdditiveBlending }), sheetMats.treble.length + sheetMats.bass.length);
   lampGlow.userData.noAO = true;
-  [...sheetMats.treble, ...sheetMats.bass].forEach((mx, i) => lampGlow.setMatrixAt(i, mx.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(0, .02, .01), new THREE.Quaternion(), new THREE.Vector3(.5, .32, 1)))));
+  [...sheetMats.treble, ...sheetMats.bass].forEach((mx, i) => lampGlow.setMatrixAt(i, mx.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(0, .02, .01), new THREE.Quaternion(), new THREE.Vector3(.42, .26, 1)))));
   scene.add(lampGlow);
 }
 
