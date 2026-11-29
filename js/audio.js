@@ -1,0 +1,356 @@
+/* =====================================================================
+   AUDIO & TRANSPORT — 3 sources (enregistrement, orchestre synthétique 4 pistes,
+   fichiers de l'utilisateur), solo exclusif, tempo, ictus, point d'orgue.
+   (Moteur repris tel quel de la version monolithique : seule l'organisation change.)
+   ===================================================================== */
+import { $, S, VALSE, SECTIONS, SEC_NAME, clamp, lerp, rnd, dbToGain, nowS, toast, emit } from './core.js';
+
+export const A = { ctx: null, els: [], gains: [], secs: [], secGain: {}, isStems: false, mode: 'media', meta: VALSE, ready: false };
+
+// Bandes d'isolation (mixage unique) : passe-haut + passe-bas en cascade (24 dB/oct), reste à -24 dB
+export function initAudio() {
+  if (A.ctx) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const c = A.ctx = new AC();
+  const bq = (type, f) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = .707; return b; };
+  A.bus = c.createGain();
+  A.dryG = c.createGain(); A.dryG.gain.value = 1;
+  A.hp1 = bq('highpass', 40); A.hp2 = bq('highpass', 40); A.lp1 = bq('lowpass', 12000); A.lp2 = bq('lowpass', 12000);
+  A.isoG = c.createGain(); A.isoG.gain.value = 0;
+  A.master = c.createGain(); A.master.gain.value = dbToGain(S.db);
+  A.fadeG = c.createGain(); A.fadeG.gain.value = 0;
+  A.comp = c.createDynamicsCompressor();
+  A.comp.threshold.value = -8; A.comp.ratio.value = 5; A.comp.attack.value = .004; A.comp.release.value = .2;
+  A.conv = c.createConvolver(); A.conv.buffer = makeImpulse(2.6, 2.4);
+  A.wet = c.createGain(); A.wet.gain.value = .16;
+  A.analyser = c.createAnalyser(); A.analyser.fftSize = 2048; A.analyser.smoothingTimeConstant = .72;
+  A.data = new Uint8Array(A.analyser.frequencyBinCount);
+  A.bus.connect(A.dryG); A.dryG.connect(A.master);
+  A.bus.connect(A.hp1); A.hp1.connect(A.hp2); A.hp2.connect(A.lp1); A.lp1.connect(A.lp2); A.lp2.connect(A.isoG); A.isoG.connect(A.master);
+  A.master.connect(A.fadeG);
+  A.fadeG.connect(A.comp); A.fadeG.connect(A.conv); A.conv.connect(A.wet); A.wet.connect(A.comp);
+  A.comp.connect(A.analyser); A.analyser.connect(c.destination);
+  // gains de pupitre (stems + orchestre synthétique)
+  SECTIONS.forEach(s => { const g = c.createGain(); g.connect(A.bus); A.secGain[s] = g; });
+  loadMix(VALSE.url, VALSE);
+}
+
+function makeImpulse(sec, decay) {
+  const c = A.ctx, len = Math.floor(c.sampleRate * sec), buf = c.createBuffer(2, len, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay) * (i < 300 ? i / 300 : 1);
+  }
+  return buf;
+}
+
+function makeEl(url) {
+  const el = new Audio();
+  el.src = url; el.preload = 'auto';
+  el.preservesPitch = true; el.mozPreservesPitch = true; el.webkitPreservesPitch = true;
+  return el;
+}
+function teardown() {
+  A.els.forEach(e => { try { e.pause(); e.src = ''; } catch (_) { } });
+  A.gains.forEach(g => { try { g.disconnect(); } catch (_) { } });
+  A.els = []; A.gains = []; A.secs = [];
+  SY.playing = false;
+}
+function hookEl(el, sec) {
+  const src = A.ctx.createMediaElementSource(el), g = A.ctx.createGain();
+  src.connect(g); g.connect(sec ? A.secGain[sec] : A.bus);
+  A.els.push(el); A.gains.push(g); A.secs.push(sec);
+}
+export function loadMix(url, meta) {
+  teardown();
+  const el = makeEl(url); hookEl(el, null);
+  A.mode = 'media'; A.isStems = false; A.meta = meta || null;
+  el.addEventListener('ended', onEnded);
+  el.addEventListener('canplaythrough', () => { A.ready = true; $('load').textContent = 'Orchestre prêt.'; }, { once: true });
+  el.addEventListener('error', () => toast("Le fichier audio n'a pas pu être lu."));
+  resetMusic(); applySection(true);
+}
+export function loadStems(files) {
+  teardown();
+  const guess = n => { n = n.toLowerCase();
+    if (/cello|violoncel|basse|bass|contreb/.test(n)) return 'violoncelles';
+    if (/violin|violon|viola|alto|string|corde/.test(n)) return 'violons';
+    if (/bois|wood|flut|fl[uû]te|clar|haut|oboe|basson/.test(n)) return 'bois';
+    if (/cuivre|brass|trump|tromp|cor|horn|trombon|tuba/.test(n)) return 'cuivres';
+    return null; };
+  const used = new Set();
+  files.forEach((f, i) => {
+    let s = guess(f.name); if (!s || used.has(s)) s = SECTIONS.find(x => !used.has(x)) || SECTIONS[i % 4];
+    used.add(s); hookEl(makeEl(URL.createObjectURL(f)), s);
+  });
+  A.els[0].addEventListener('ended', onEnded);
+  A.mode = 'stems'; A.isStems = true; A.meta = null; resetMusic(); applySection(true);
+  toast('Stems chargés : ' + A.secs.map(s => SEC_NAME[s]).join(', '));
+}
+export function loadSynth() {
+  teardown();
+  A.mode = 'synth'; A.isStems = true; A.meta = VALSE; A.ready = true;
+  resetMusic(); applySection(true);
+  toast('Orchestre synthétique : 4 pistes séparées, solo 100 % isolé.');
+}
+
+/* ---------- Orchestre synthétique multipiste ----------
+   Arrangement reconstruit par analyse de votre enregistrement (accords par mesure,
+   mélodie estimée par temps) : approximation, sur la même grille de mesures que l'original. */
+const SONG = '6,M,-1.-1.-1;3,7,-1.-1.-1;8,7,-1.-1.-1;8,7,-1.-1.-1;8,7,-1.69.-1;11,M,-1.71.71;6,M,-1.-1.-1;3,7,-1.67.67;0,m,67.67.67;0,m,67.67.67;9,M,69.69.69;2,M,66.69.-1;7,M,71.71.71;4,M,76.76.76;9,M,69.69.69;6,7,70.67.64;11,m,71.71.69;4,m,71.69.74;2,M,69.69.69;2,M,66.69.71;7,M,71.71.71;4,M,68.64.-1;9,M,69.69.69;6,M,70.-1.-1;11,m,62.64.-1;7,M,71.76.-1;2,M,-1.69.69;2,m,65.-1.-1;2,m,-1.-1.-1;9,m,-1.-1.-1;2,m,-1.-1.-1;9,m,-1.-1.64;4,m,-1.-1.71;4,m,71.71.64;4,m,-1.-1.71;7,M,71.71.74;2,m,-1.69.69;9,M,-1.69.69;2,m,69.69.69;9,m,-1.-1.64;4,m,71.71.71;4,m,71.71.71;4,m,71.71.71;7,M,71.71.72;2,m,69.69.69;9,M,69.69.69;2,m,69.69.69;9,m,69.-1.64;4,m,64.64.64;4,m,64.64.64;4,m,64.64.64;4,m,64.64.64;2,m,69.69.69;9,M,-1.69.69;2,m,69.69.69;9,m,69.-1.64;4,m,71.71.67;7,M,71.72.67;4,m,-1.67.67;7,M,-1.67.66;11,m,66.-1.66;11,7,66.66.64;11,m,62.64.64;2,M,66.66.64;9,M,64.66.64;9,M,64.64.64;2,M,66.66.64;7,M,67.67.64;9,M,64.66.64;9,M,64.64.64;2,M,66.66.64;7,M,67.67.64;11,m,62.64.64;11,7,66.66.64;11,m,62.64.64;2,M,66.66.64;9,M,64.66.64;9,M,64.64.64;2,M,66.66.64;7,M,67.67.64;9,M,64.66.64;9,M,64.64.64;2,M,66.66.64;7,M,67.67.67;11,m,62.64.64;11,7,66.66.66;2,M,62.64.64;6,m,66.66.66;6,m,66.69.64;9,M,64.64.64;2,M,66.67.64;7,M,67.67.64;6,m,66.69.64;9,M,64.64.64;2,M,66.66.64;7,7,65.67.67;11,7,63.64.66;6,7,66.67.66;2,M,66.67.69;5,M,69.69.71;11,7,71.69.66;2,M,66.66.66;2,M,66.66.69;2,M,69.69.71;11,7,71.69.66;2,M,66.66.66;2,M,66.64.64;4,M,64.64.64;9,M,64.64.62;9,7,61.62.62;9,7,-1.-1.62;7,m,62.62.62;2,M,62.62.62;2,M,69.-1.64;2,M,66.64.64;2,M,62.64.69';
+const SY = { playing: false, pos: 0, last: 0, idx: 0, ev: [], end: 0, T0: VALSE.t0 - 11 * VALSE.bar };
+
+export function buildScore() {
+  const bars = SONG.split(';').map(s => { const [r, q, n] = s.split(','); return { r: +r, q, mel: n.split('.').map(Number) }; });
+  const ev = [], N = bars.length, INTRO = 11;
+  const near = (pc, lo) => lo + ((pc - lo % 12) % 12 + 12) % 12;
+  const push = (sec, k, q, m, d, v, kind) => ev.push({ sec, k, q, m, d, v, kind });
+  let cur = null;
+  bars.forEach((b, k) => {
+    const iv = b.q === 'm' ? [0, 3, 7] : b.q === '7' ? [0, 4, 7, 10] : [0, 4, 7];
+    const ct = iv.map(i => (b.r + i) % 12), intro = k < INTRO, last = k === N - 1;
+    const root = 38 + ((b.r - 2 + 12) % 12);
+    // VIOLONCELLES (+ contrebasses) : fondamentale sur le 1er temps, quinte un temps sur deux
+    if (last) { push('violoncelles', k, 0, root, 6, .9); push('violoncelles', k, 0, root - 12, 6, .6); }
+    else {
+      push('violoncelles', k, 0, root, intro ? 2.8 : 1.4, intro ? .5 : .9);
+      if (!intro) { push('violoncelles', k, 0, root - 12, 1, .55); if (k % 2) push('violoncelles', k, 2, root + 7 > 52 ? root - 5 : root + 7, .9, .5); }
+    }
+    // CUIVRES : le « pom-pa-pa » de la valse sur les temps 2 et 3 (cors)
+    if (!intro && !last) [1, 2].forEach(q => { push('cuivres', k, q, near(ct[1], 55), .5, .55, 'horn'); push('cuivres', k, q, near(ct[2], 59), .5, .5, 'horn'); });
+    if (last) ct.slice(0, 3).forEach((pc, i) => push('cuivres', k, 0, near(pc, 55 + i * 3), 6, .7, 'horn'));
+    // BOIS : arpèges de célesta dans l'introduction, puis flûte tenue (tierce) au-dessus
+    if (intro) { for (let i = 0; i < 6; i++) push('bois', k, i / 2, near(ct[i % ct.length], 74 + (i > 2 ? 5 : 0)), .9, .5, 'celesta'); }
+    else push('bois', k, 0, near(ct[1], 76), last ? 6 : 2.85, .42, 'flute');
+    // VIOLONS : mélodie (octave supérieure) + seconds violons une tierce dessous
+    if (!intro) {
+      b.mel.forEach((m0, q) => {
+        if (m0 < 0 || (cur && cur.m === m0 + 12 && q !== 0 && cur.d < 6)) { if (cur && cur.k >= k - 2) cur.d += 1; return; }
+        const m = m0 + 12;
+        cur = { sec: 'violons', k, q, m, d: 1, v: .8 }; ev.push(cur);
+        const below = [...Array(10).keys()].map(i => m - 3 - i).find(x => ct.includes(x % 12));
+        if (below) push('violons', k, q, below, 1, .45, 'second');
+      });
+      if (last) push('violons', k, 0, near(ct[0], 74), 6, .7);
+    }
+  });
+  ev.forEach(e => e.t = SY.T0 + (e.k + e.q / 3) * VALSE.bar);
+  ev.sort((a, b) => a.t - b.t);
+  SY.ev = ev; SY.end = SY.T0 + N * VALSE.bar + 1.5;
+}
+
+const PAN = { violons: -.45, bois: -.08, cuivres: .3, violoncelles: .5 };
+function synthNote(e, when, dur) {
+  const c = A.ctx, f = 440 * Math.pow(2, (e.m - 69) / 12), v = e.v;
+  const out = c.createGain(), flt = c.createBiquadFilter(); flt.type = 'lowpass';
+  const pan = c.createStereoPanner ? c.createStereoPanner() : null;
+  if (pan) { pan.pan.value = PAN[e.sec] + rnd(-.08, .08); out.connect(pan); pan.connect(A.secGain[e.sec]); } else out.connect(A.secGain[e.sec]);
+  flt.connect(out);
+  const oscs = [], add = (type, mul, det, g = 1) => { const o = c.createOscillator(), og = c.createGain(); o.type = type; o.frequency.value = f * mul; o.detune.value = det; og.gain.value = g; o.connect(og); og.connect(flt); oscs.push(o); return o; };
+  let atk = .08, rel = .3, peak = .06 * v;
+  if (e.sec === 'violons') { [-9, 0, 8].forEach(d => add('sawtooth', 1, d, .55)); flt.frequency.value = e.kind === 'second' ? 2000 : 2900; flt.Q.value = .5; atk = .1; rel = .35; peak = .075 * v; }
+  else if (e.sec === 'violoncelles') { add('sawtooth', 1, -5, .6); add('sawtooth', 1, 6, .6); flt.frequency.value = 900; atk = .06; rel = .3; peak = .09 * v; }
+  else if (e.sec === 'cuivres') {
+    add('sawtooth', 1, -4, .6); add('sawtooth', 1, 5, .6); atk = .03; rel = .18; peak = .06 * v;
+    flt.Q.value = 1.4; flt.frequency.setValueAtTime(450, when); flt.frequency.linearRampToValueAtTime(1700, when + .06); flt.frequency.setTargetAtTime(900, when + .08, .12);
+  } else if (e.kind === 'celesta') {
+    add('sine', 1, 0, 1); add('sine', 4, 0, .18); add('sine', 2, 3, .25); flt.frequency.value = 6000; atk = .004; rel = .9; peak = .07 * v; dur = Math.max(dur, .9);
+  } else { add('triangle', 1, 0, 1); add('sine', 2, 4, .15); flt.frequency.value = 3200; atk = .09; rel = .3; peak = .07 * v; }
+  // vibrato (cordes, flûte)
+  if (e.sec !== 'cuivres' && e.kind !== 'celesta') {
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = rnd(5, 6); lg.gain.setValueAtTime(0, when); lg.gain.linearRampToValueAtTime(e.sec === 'bois' ? 7 : 11, when + .35);
+    lfo.connect(lg); oscs.forEach(o => lg.connect(o.detune)); lfo.start(when); lfo.stop(when + dur + rel + .1);
+  }
+  const g = out.gain;
+  g.setValueAtTime(0, when);
+  if (e.kind === 'celesta') { g.linearRampToValueAtTime(peak, when + atk); g.setTargetAtTime(0, when + atk, .3); }
+  else { g.linearRampToValueAtTime(peak, when + atk); g.setValueAtTime(peak * .85, when + Math.max(atk, dur - .02)); g.linearRampToValueAtTime(0, when + dur + rel); }
+  oscs.forEach(o => { o.start(when); o.stop(when + dur + rel + .1); });
+}
+function synthTick() {
+  if (A.mode !== 'synth' || !A.ctx) return;
+  const now = A.ctx.currentTime;
+  if (!SY.playing) { SY.last = now; return; }
+  SY.pos += (now - SY.last) * S.rate; SY.last = now;
+  const ahead = SY.pos + .14 * S.rate;
+  while (SY.idx < SY.ev.length && SY.ev[SY.idx].t < ahead) {
+    const e = SY.ev[SY.idx++];
+    if (e.t < SY.pos - .05) continue;
+    const q = VALSE.bar / 3;
+    synthNote(e, now + Math.max(0, (e.t - SY.pos) / S.rate), Math.max(.12, e.d * q / S.rate * .96));
+  }
+  if (SY.pos > SY.end && S.phase === 'playing') { SY.playing = false; onEnded(); }
+}
+setInterval(synthTick, 25);
+
+export function aPlay() {
+  if (A.mode === 'synth') { SY.playing = true; SY.last = A.ctx.currentTime; return; }
+  A.els.forEach(e => { e.playbackRate = S.rate; const p = e.play(); if (p) p.catch(() => { }); });
+}
+export function aPause() { if (A.mode === 'synth') SY.playing = false; A.els.forEach(e => e.pause()); }
+function aRate(r) { if (A.mode === 'synth') return; A.els.forEach(e => { if (Math.abs(e.playbackRate - r) > .004) e.playbackRate = r; }); }
+export function resetMusic() {
+  aPause(); A.els.forEach(e => { try { e.currentTime = 0; } catch (_) { } });
+  SY.pos = 0; SY.idx = 0; S.musicClock = 0; S.phase = 'idle'; S.intervals = [];
+}
+function syncStems() {
+  if (A.mode !== 'stems' || A.els.length < 2) return;
+  const m = A.els[0].currentTime;
+  for (let i = 1; i < A.els.length; i++) if (Math.abs(A.els[i].currentTime - m) > .06) A.els[i].currentTime = m;
+}
+
+// SOLO EXCLUSIF : pistes séparées → les autres pupitres à 0 (fondu 80 ms) ; mixage unique → isolation par bande à -24 dB
+export function applySection(quiet) {
+  if (!A.ctx) return;
+  const t = A.ctx.currentTime, solo = S.section !== 'tutti';
+  if (A.isStems) {
+    SECTIONS.forEach(s => A.secGain[s].gain.setTargetAtTime(!solo || s === S.section ? 1 : 0, t, .08));
+    A.dryG.gain.setTargetAtTime(1, t, .08); A.isoG.gain.setTargetAtTime(0, t, .08);
+  } else {
+    SECTIONS.forEach(s => A.secGain[s].gain.setTargetAtTime(1, t, .08));
+    if (solo) {
+      const [lo, hi] = ISO[S.section];
+      [A.hp1, A.hp2].forEach(f => f.frequency.setTargetAtTime(lo, t, .05));
+      [A.lp1, A.lp2].forEach(f => f.frequency.setTargetAtTime(hi, t, .05));
+      A.dryG.gain.setTargetAtTime(dbToGain(-24), t, .08); A.isoG.gain.setTargetAtTime(1.25, t, .08);
+      if (!quiet && !applySection.told) { applySection.told = true; toast('Mixage unique : le pupitre est isolé par filtrage (le reste à -24 dB). Pour un solo 100 % pur, choisissez « Orchestre synthétique » dans Réglages.', 6500); }
+    } else { A.dryG.gain.setTargetAtTime(1, t, .08); A.isoG.gain.setTargetAtTime(0, t, .08); }
+  }
+}
+
+export function readBands() {
+  if (!A.analyser) return;
+  A.analyser.getByteFrequencyData(A.data);
+  const hz = A.ctx.sampleRate / A.analyser.fftSize;
+  const R = { violoncelles: [40, 260], cuivres: [260, 780], bois: [780, 2300], violons: [2300, 7500] };
+  for (const k in R) {
+    const a = Math.floor(R[k][0] / hz), b = Math.ceil(R[k][1] / hz);
+    let s = 0; for (let i = a; i < b; i++) s += A.data[i];
+    const v = s / (b - a) / 255;
+    readBands.max[k] = Math.max(v, readBands.max[k] * .9995);
+    S.bands[k] = lerp(S.bands[k], clamp(v / (readBands.max[k] + 1e-4), 0, 1), .25);
+  }
+  if (A.isStems && S.section !== 'tutti') SECTIONS.forEach(s => { if (s !== S.section) S.bands[s] *= .5; });
+}
+readBands.max = { violons: .2, bois: .2, cuivres: .2, violoncelles: .2 };
+
+export function tuneUp() {
+  const c = A.ctx, t = c.currentTime;
+  const out = c.createGain(); out.gain.value = .9; out.connect(A.comp); out.connect(A.conv);
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1900; lp.connect(out);
+  const voice = (f, type, t0, t1, vol, det) => {
+    const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; o.detune.value = det;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + .35); g.gain.setValueAtTime(vol, t1 - .5); g.gain.linearRampToValueAtTime(0, t1);
+    o.connect(g); g.connect(lp); o.start(t0); o.stop(t1 + .05);
+  };
+  voice(440, 'triangle', t, t + 1.6, .05, 0);
+  [220, 440, 440, 880, 110, 330, 660, 440].forEach((f, i) => voice(f, i % 2 ? 'sawtooth' : 'triangle', t + .7 + i * .08, t + 3.0, .012, rnd(-14, 14)));
+}
+
+export function applause() {
+  if (!A.ctx) return;
+  const c = A.ctx, dur = 7.5, sr = c.sampleRate, buf = c.createBuffer(2, Math.floor(dur * sr), sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let n = 0; n < 2600; n++) {
+      const t = Math.random() * dur;
+      const env = Math.min(1, t / .9) * (t > 4.5 ? Math.exp(-(t - 4.5) * 1.1) : 1);
+      if (Math.random() > env) continue;
+      const i0 = Math.floor(t * sr), L = Math.floor(.025 * sr), amp = rnd(.25, 1), tau = rnd(.003, .007) * sr;
+      for (let k = 0; k < L && i0 + k < d.length; k++) d[i0 + k] += (Math.random() * 2 - 1) * amp * Math.exp(-k / tau);
+    }
+  }
+  const s = c.createBufferSource(); s.buffer = buf;
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = .5;
+  const g = c.createGain(); g.gain.value = .22;
+  s.connect(bp); bp.connect(g); g.connect(A.comp); g.connect(A.conv); s.start();
+}
+export function barLen() { return A.meta ? A.meta.bar : 1; }
+export function ictusFactor() { return S.pattern === 3 ? 3 : 1; }
+export function musicPhase() {
+  const t0 = A.meta ? A.meta.t0 : 0, clk = S.phase === 'idle' ? S.idleClock : S.musicClock;
+  return ((((clk - t0) / barLen()) % 1) + 1) % 1;
+}
+
+export function startPlaying() {
+  if (!A.ctx) return;
+  if (A.ctx.state === 'suspended') A.ctx.resume();
+  if (S.phase === 'finished') return;
+  S.phase = 'playing';
+  aPlay();
+  A.fadeG.gain.setTargetAtTime(1, A.ctx.currentTime, .12);
+}
+
+export function ictus(now) {
+  if (S.phase === 'finished' || !S.started) return;
+  const gap = now - S.lastIctus, factor = ictusFactor();
+  // période réfractaire indexée sur le tempo : 35 % de la durée d'un temps battu
+  const refractory = Math.max(.14, .35 * barLen() / S.rate / factor);
+  if (gap < refractory) return;
+  if (gap * factor < 2.4) { S.intervals.push(gap * factor); if (S.intervals.length > 3) S.intervals.shift(); }
+  else S.intervals = [];
+  S.lastIctus = now; S.flash = 1; S.ringX = S.bx; S.ringY = S.by;
+  if (!S.auto && S.intervals.length >= 2) {
+    const avg = S.intervals.reduce((a, b) => a + b, 0) / S.intervals.length;
+    S.targetRate = clamp(barLen() / avg, .5, 1.5);
+  }
+  if (!S.auto && A.meta && S.phase === 'playing') {
+    const ph = (musicPhase() * factor) % 1, err = ph > .5 ? ph - 1 : ph;
+    S.corr = clamp(1 - err * .4, .85, 1.15); S.corrT = .7;
+    judge(err);
+  }
+  if (S.phase !== 'playing') startPlaying();
+}
+
+export function tempoStep(dt, now) {
+  let mul = 1;
+  if (S.phase === 'playing' && !S.auto) {
+    const lim = Math.max(2, 2.3 * barLen() / S.rate / ictusFactor());
+    if (now - S.lastIctus > lim) { S.phase = 'fermata'; S.fermataStart = now; }
+  }
+  let fadeT = S.phase === 'playing' ? 1 : 0;
+  if (S.phase === 'fermata') {
+    const k = clamp((now - S.fermataStart) / 1.8, 0, 1);
+    mul = 1 - .45 * k; fadeT = 1 - k;
+    if (k >= 1) { aPause(); S.phase = 'paused'; }
+  }
+  if (S.auto) S.targetRate = 1;
+  S.corrT -= dt; if (S.corrT <= 0) S.corr = lerp(S.corr, 1, clamp(dt * 3, 0, 1));
+  const goal = S.targetRate * S.corr * mul;
+  S.rate += (goal - S.rate) * clamp(dt * 2.6, 0, 1);
+  if (S.phase === 'playing' || S.phase === 'fermata') {
+    aRate(S.rate);
+    if (A.mode === 'synth') { synthTick(); S.musicClock = SY.pos; }
+    else {
+      S.musicClock += dt * S.rate;
+      const el = A.els[0];
+      if (el && Math.abs(el.currentTime - S.musicClock) > .09) S.musicClock = el.currentTime;
+      syncStems();
+    }
+  } else S.idleClock += dt;
+  if (A.ctx) {
+    const t = A.ctx.currentTime;
+    if (Math.abs(fadeT - (tempoStep.lf ?? -1)) > .01) { A.fadeG.gain.setTargetAtTime(fadeT, t, .15); tempoStep.lf = fadeT; }
+    if (Math.abs(S.db - (tempoStep.ld ?? 99)) > .25) { A.master.gain.setTargetAtTime(dbToGain(S.db), t, .08); tempoStep.ld = S.db; }
+  }
+}
+
+function onEnded() {
+  if (S.phase === 'finished') return;
+  S.phase = 'finished'; S.finishT = nowS();
+  applause();
+  emit('ended');
+}
+
+// Jouabilité : jugement de chaque ictus par rapport à la grille de l'enregistrement
+// (err = écart de phase en fraction de temps battu, négatif = en avance).
+const JUDGE = [[.06, 'Parfait', 1], [.13, 'Juste', .75], [.22, 'Presque', .4]];
+function judge(err) {
+  const a = Math.abs(err), j = JUDGE.find(x => a < x[0]);
+  const label = j ? j[1] : err < 0 ? 'En avance' : 'En retard';
+  const score = j ? j[2] : 0;
+  S.scored++; S.accSum += score;
+  if (score >= .75) { S.combo++; S.bestCombo = Math.max(S.bestCombo, S.combo); } else S.combo = 0;
+  S.judge = { label, score, err, combo: S.combo }; S.judgeT = nowS();
+}
+export function resetScore() { S.combo = 0; S.bestCombo = 0; S.scored = 0; S.accSum = 0; S.judge = null; S.dbMin = 99; S.dbMax = -99; }
