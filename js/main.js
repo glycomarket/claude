@@ -12,7 +12,7 @@ import { buildHall, buildChristmas, buildSnow, updateFX } from './hall.js';
 import { buildOrchestra, buildConductor, animateOrchestra, pickMusician, musicians, C } from './musicians.js';
 import { buildEnvironment, buildLights, buildSectionSpots, updateLights } from './lighting.js';
 import { setQuality, renderFrame, resizePost } from './postprocessing.js';
-import { updateCamera } from './cameraRig.js';
+import { updateCamera, skipIntro } from './cameraRig.js';
 import { initUI, updateHUD, setUIHooks, begin } from './ui.js';
 
 let renderer, scene, camera;
@@ -95,7 +95,7 @@ try {
 // Accès de débogage / inspection visuelle (Playwright)
 window.__S = S;
 window.__app = {
-  begin, setSection, C, musicians, ictus, currentBPM,
+  begin, setSection, C, musicians, ictus, currentBPM, skipIntro,
   get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; },
   shot(pos, look, fov) { window.__camOverride = pos ? { pos: new THREE.Vector3(...pos), look: new THREE.Vector3(...look), fov } : null; },
   info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, isMobile })

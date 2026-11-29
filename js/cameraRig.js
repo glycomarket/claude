@@ -22,6 +22,7 @@ function damp(cur, vel, target, smoothTime, dt) {
   vel.sub(t.clone().multiplyScalar(w)).multiplyScalar(e);
   cur.copy(target).add(ch.add(t).multiplyScalar(e));
 }
+export const skipIntro = () => { st.intro = 1; st.init = false; };
 export function cycleView() { const k = Object.keys(VIEWS); S.view = k[(k.indexOf(S.view) + 1) % k.length]; return S.view; }
 
 function framing(portrait, now, dt) {
