@@ -16,7 +16,8 @@ mesure (doigt, souris, clavier ou webcam MediaPipe), l'orchestre suit tempo, nua
 | `js/main.js` | Point d'entrée : renderer, assemblage de la scène, boucle de rendu, accès `window.__app` |
 | `js/core.js` | État global `S`, constantes, utilitaires, RNG déterministe (`srnd`/`spick`), bus `on/emit` |
 | `js/audio.js` | Moteur audio (enregistrement, orchestre synthétique 4 pistes, stems), tempo, ictus, jugement de précision |
-| `js/gestures.js` | Gestes (ictus anti-rebond, amplitude → nuance), pointeur, webcam MediaPipe Hands, battue 2D |
+| `js/gestures.js` | Gestes souris/doigt (ictus anti-rebond, amplitude → nuance), battue 2D |
+| `js/tracking.js` | Webcam : MediaPipe Hands + Pose, boucle par image vidéo, One-Euro, ictus au point bas ; main droite = battue, main gauche = nuance (hauteur), index = solo, poing = Tutti |
 | `js/textures.js` | Textures procédurales : couleur, normal maps (Sobel), roughness maps, partitions |
 | `js/materials.js` | Bibliothèque de matériaux PBR partagés `M.*` |
 | `js/geometry.js` | `P()` / `merge()` : fusion multi-matériaux de pièces (vertex colors + groupes) |

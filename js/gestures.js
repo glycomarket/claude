@@ -1,6 +1,6 @@
 /* =====================================================================
    GESTES — ictus anti-rebond, amplitude → nuance, doigt/souris, webcam
-   (MediaPipe Hands), battue lumineuse (overlay 2D), anneau main gauche.
+   (js/tracking.js), battue lumineuse (overlay 2D).
    ===================================================================== */
 import { $, S, SECTIONS, SEC_NAME, clamp, lerp, nowS, toast, emit } from './core.js';
 import { ictus, musicPhase, applySection } from './audio.js';
@@ -151,112 +151,10 @@ rail.addEventListener('pointercancel', () => railDrag = false);
        main droite = baguette ; main gauche ouverte et levée = solo (validé en 0,3 s) ;
        poing fermé ou main baissée = Tutti immédiat ; main absente = pupitre verrouillé
    ===================================================================== */
-const CAM = { video: null, lm: null, last: -1, stream: null };
-const LH = { zone: null, since: 0, progress: 0, x: 0, y: 0, visible: false, state: 'none' };
-const HC = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
-export async function startCamera() {
-  if (S.mode === 'camera') { stopCamera(); return; }
-  $('bCam').textContent = 'Ouverture de la caméra…';
-  try {
-    CAM.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
-  } catch (err) {
-    $('bCam').textContent = 'Démarrer la caméra';
-    toast("La caméra est bloquée dans cet aperçu. Ouvrez la version locale (index.html servi en localhost) pour diriger à la webcam ; le doigt, la souris et le clavier fonctionnent ici.", 7000);
-    return;
-  }
-  CAM.video = document.createElement('video'); CAM.video.playsInline = true; CAM.video.muted = true; CAM.video.srcObject = CAM.stream;
-  await CAM.video.play();
-  try {
-    const V = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
-    const fs = await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-    const opts = d => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: d }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 });
-    try { CAM.lm = await V.HandLandmarker.createFromOptions(fs, opts('GPU')); } catch (_) { CAM.lm = await V.HandLandmarker.createFromOptions(fs, opts('CPU')); }
-  } catch (err) {
-    stopCamera(); toast('MediaPipe Hands n’a pas pu se charger (connexion ou restrictions de la page).', 6000); return;
-  }
-  S.mode = 'camera'; $('cam').classList.add('on'); $('bCam').textContent = 'Arrêter la caméra';
-  toast('Caméra active : main droite = baguette (tempo + ampleur) · main gauche ouverte = solo du pupitre visé, sa hauteur règle la nuance · poing = Tutti.', 7000);
-}
-export function stopCamera() {
-  if (CAM.stream) CAM.stream.getTracks().forEach(t => t.stop());
-  CAM.stream = null; CAM.lm = null; S.mode = 'touch'; LH.visible = false; $('cam').classList.remove('on'); $('bCam').textContent = 'Démarrer la caméra';
-}
-const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-function handShape(lm) {
-  const palm = d2(lm[0], lm[9]) + 1e-4;
-  const ext = [8, 12, 16, 20].map(i => d2(lm[i], lm[0]) / palm);
-  const avg = ext.reduce((a, b) => a + b, 0) / 4;
-  return avg < 1.2 ? 'fist' : avg > 1.55 ? 'open' : 'mid';
-}
-const cc = $('camCanvas'), c2 = cc.getContext('2d');
-export function cameraStep(nowMs) {
-  if (!CAM.lm || !CAM.video || CAM.video.readyState < 2 || CAM.video.currentTime === CAM.last) return;
-  CAM.last = CAM.video.currentTime;
-  const res = CAM.lm.detectForVideo(CAM.video, nowMs);
-  const W = cc.width, H = cc.height;
-  c2.save(); c2.translate(W, 0); c2.scale(-1, 1); c2.drawImage(CAM.video, 0, 0, W, H); c2.restore();
-  c2.fillStyle = 'rgba(20,4,8,.25)'; c2.fillRect(0, 0, W, H);
-  c2.strokeStyle = 'rgba(255,214,150,.35)'; c2.lineWidth = 1; c2.font = '500 11px Jost,sans-serif'; c2.fillStyle = 'rgba(255,236,200,.8)';
-  SECTIONS.forEach((s, i) => { if (i) { c2.beginPath(); c2.moveTo(i * W / 4, 0); c2.lineTo(i * W / 4, H); c2.stroke(); } c2.fillText(SEC_NAME[s].slice(0, 6), i * W / 4 + 4, 13); });
-  c2.setLineDash([4, 4]); c2.beginPath(); c2.moveTo(0, H * .68); c2.lineTo(W, H * .68); c2.stroke(); c2.setLineDash([]);
-  let right = null, left = null;
-  const hands = res.landmarks || [], hd = res.handednesses || res.handedness || [];
-  hands.forEach((lm, i) => {
-    const label = hd[i] && hd[i][0] ? hd[i][0].categoryName : 'Left';
-    let isRight = label === 'Left'; // image non miroir : l'étiquette MediaPipe est inversée
-    if (S.swap) isRight = !isRight;
-    if (isRight && !right) right = lm; else if (!left) left = lm; else right = right || lm;
-  });
-  if (hands.length === 1 && !right) { right = left; left = null; }
-  const draw = (lm, color) => {
-    c2.strokeStyle = color; c2.lineWidth = 2;
-    HC.forEach(([a, b]) => { c2.beginPath(); c2.moveTo((1 - lm[a].x) * W, lm[a].y * H); c2.lineTo((1 - lm[b].x) * W, lm[b].y * H); c2.stroke(); });
-    c2.fillStyle = '#fff'; lm.forEach(p => { c2.beginPath(); c2.arc((1 - p.x) * W, p.y * H, 2, 0, 7); c2.fill(); });
-  };
-  const now = nowS();
-  if (right) {
-    draw(right, '#f1c66b');
-    const x = 1 - (right[8].x * .5 + right[9].x * .5), y = right[8].y * .5 + right[9].y * .5;
-    feedSample(clamp((x - .5) * 1.3 + .5, 0, 1) * S.w, clamp((y - .5) * 1.3 + .5, 0, 1) * S.h, now);
-  }
-  LH.visible = !!left;
-  if (left) {
-    draw(left, '#7fd18c');
-    const shape = handShape(left), zx = 1 - left[9].x, raised = left[0].y < .68;
-    LH.x = clamp((zx - .5) * 1.3 + .5, 0, 1) * S.w; LH.y = clamp((left[9].y - .5) * 1.3 + .5, 0, 1) * S.h;
-    if (shape === 'fist' || !raised) {
-      LH.state = 'tutti'; LH.zone = null; LH.progress = 0;
-      if (S.section !== 'tutti') setSection('tutti');
-    } else if (shape === 'open') {
-      // zone morte : on garde la zone courante tant que la main n'en sort pas de 4 %
-      let z = clamp(Math.floor(zx * 4), 0, 3);
-      const cur = LH.zone ?? SECTIONS.indexOf(S.section);
-      if (cur >= 0 && zx > cur / 4 - .04 && zx < (cur + 1) / 4 + .04) z = cur;
-      if (z !== LH.zone) { LH.zone = z; LH.since = now; }
-      LH.progress = SECTIONS[z] === S.section ? 1 : clamp((now - LH.since) / .3, 0, 1);
-      LH.state = 'solo';
-      // main gauche ouverte : sa hauteur règle la nuance (haut = forte, bas = piano)
-      S.railDb = lerp(3, -18, clamp((left[9].y - .12) / .5, 0, 1)); S.railHold = now + .5;
-      if (LH.progress >= 1 && S.section !== SECTIONS[z]) setSection(SECTIONS[z]);
-      c2.fillStyle = 'rgba(127,209,140,.2)'; c2.fillRect(z * W / 4, 0, W / 4, H);
-    } else LH.state = 'mid';
-    c2.fillStyle = '#fff'; c2.font = '600 12px Jost,sans-serif';
-    c2.fillText(shape === 'fist' ? 'poing : Tutti' : !raised ? 'main baissée' : shape === 'open' ? 'main ouverte' : '…', 6, H - 8);
-  }
-}
-// anneau de validation autour de la main gauche (0,3 s)
-export function drawLeftRing() {
-  if (S.mode !== 'camera' || !LH.visible) return;
-  g2.save();
-  g2.lineWidth = 4; g2.lineCap = 'round';
-  g2.strokeStyle = 'rgba(255,255,255,.22)'; g2.beginPath(); g2.arc(LH.x, LH.y, 30, 0, 7); g2.stroke();
-  const col2 = LH.state === 'tutti' ? '#f1c66b' : '#7fd18c';
-  g2.strokeStyle = col2; g2.shadowColor = col2; g2.shadowBlur = 12;
-  g2.beginPath(); g2.arc(LH.x, LH.y, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (LH.state === 'tutti' ? 1 : LH.progress)); g2.stroke();
-  g2.shadowBlur = 0; g2.fillStyle = '#fff'; g2.font = '600 12px Jost,sans-serif'; g2.textAlign = 'center';
-  g2.fillText(LH.state === 'tutti' ? 'Tutti' : LH.zone != null ? SEC_NAME[SECTIONS[LH.zone]] : '', LH.x, LH.y + 48);
-  g2.restore();
-}
+// Webcam : suivi des mains ET des bras → js/tracking.js
+export { startCamera, stopCamera } from './tracking.js';
+import { onCameraSection } from './tracking.js';
+onCameraSection(sec => setSection(sec));
 
 // Retour de précision : étiquette flottante au point d'ictus + série (« combo »)
 const JCOL = { Parfait: '#fff3c4', Juste: '#bff0cf', Presque: '#f3d9a8', 'En avance': '#ffb4a8', 'En retard': '#ffb4a8' };

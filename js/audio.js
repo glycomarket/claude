@@ -325,7 +325,9 @@ export function ictus(now) {
     if (iv.length >= 2 || S.phase === 'playing') S.targetRate = clamp(nominal / avg, RATE_MIN, RATE_MAX);
   }
   if (!S.auto && A.meta && S.phase === 'playing') {
-    const ph = (musicPhase() * factor) % 1, err = ph > .5 ? ph - 1 : ph;
+    // l'ictus peut être daté dans le passé (point bas réel du geste) : on recule la phase d'autant
+    const lag = Math.max(0, nowS() - now) * S.rate / nominal;
+    const ph = (((musicPhase() * factor - lag) % 1) + 1) % 1, err = ph > .5 ? ph - 1 : ph;
     S.corr = clamp(1 - err * .4, .85, 1.15); S.corrT = .7;
     judge(err);
   }

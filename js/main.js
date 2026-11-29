@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { $, S, isMobile, URLQ, toast } from './core.js';
 import { A, buildScore, tempoStep, readBands, ictus, currentBPM } from './audio.js';
-import { gestureStep, drawGuide, drawLeftRing, cameraStep, setPicker, setSection, resizeGuide } from './gestures.js';
+import { gestureStep, drawGuide, setPicker, setSection, resizeGuide } from './gestures.js';
 import { TEX } from './textures.js';
 import { initMaterials } from './materials.js';
 import { buildHall, buildChristmas, buildSnow, updateFX } from './hall.js';
@@ -13,6 +13,7 @@ import { buildOrchestra, buildConductor, animateOrchestra, pickMusician, musicia
 import { buildEnvironment, buildLights, buildSectionSpots, updateLights } from './lighting.js';
 import { setQuality, renderFrame, resizePost } from './postprocessing.js';
 import { updateCamera, skipIntro } from './cameraRig.js';
+import { processResults, TRACK } from './tracking.js';
 import { initUI, updateHUD, setUIHooks, begin } from './ui.js';
 
 let renderer, scene, camera;
@@ -66,7 +67,6 @@ function frame(ms) {
   if (window.__hold) { last = ms; return; }   // gel de l'image (captures d'inspection)
   window.__frames = (window.__frames || 0) + 1;
   const now = ms / 1000, dt = Math.min(.05, Math.max(0, (ms - last) / 1000)); last = ms;
-  if (S.mode === 'camera') cameraStep(ms);
   gestureStep(dt, now);
   tempoStep(dt, now);
   if (A.ctx && S.phase !== 'idle') readBands();
@@ -76,7 +76,7 @@ function frame(ms) {
   updateLights(dt, now);
   updateFX(dt, now, S.phase === 'finished');
   renderFrame(renderer, scene, camera, now);
-  drawGuide(now); drawLeftRing();
+  drawGuide(now);
   updateHUD(now);
   // rétrogradation automatique si l'appareil peine (désactivée pendant l'inspection)
   fpsAcc += dt; fpsN++;
@@ -95,7 +95,7 @@ try {
 // Accès de débogage / inspection visuelle (Playwright)
 window.__S = S;
 window.__app = {
-  begin, setSection, C, musicians, ictus, currentBPM, skipIntro,
+  begin, setSection, C, musicians, ictus, currentBPM, skipIntro, processResults, TRACK,
   get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; },
   shot(pos, look, fov) { window.__camOverride = pos ? { pos: new THREE.Vector3(...pos), look: new THREE.Vector3(...look), fov } : null; },
   info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, isMobile })
