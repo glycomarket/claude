@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { asset } from './pieces.js';
 import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, dbToGain, smooth01, srnd, spick, schance, toast } from './core.js';
 import { A, musicBars } from './audio.js';
 import { P, G, merge, meshOf, build, lathe, transformParts, capsuleBetween } from './geometry.js';
@@ -703,7 +704,7 @@ export async function replaceSectionWithGlb(sec, url) {
 /* ---------- Vraie partition sur les pupitres (morceaux avec partition) ---------- */
 const pageImgs = [];
 function loadPage(i) {
-  if (!pageImgs[i]) { const im = new Image(); im.src = PIECE.score.pages[i]; pageImgs[i] = im; }
+  if (!pageImgs[i]) { const im = new Image(); im.src = asset(PIECE.score.pages[i]); pageImgs[i] = im; }
   return pageImgs[i];
 }
 // Double page (page i à gauche, i+1 à droite) sur papier ivoire, dessinée quand les images arrivent

@@ -36,6 +36,14 @@ export const PIECES = {
   }
 };
 
+// Fichiers embarqués (version autonome « double-clic ») : chemin → URL blob ; sinon chemin tel quel
+const blobs = {};
+export function asset(p) {
+  const A = window.__ASSETS; if (!A || !A[p]) return p;
+  if (!blobs[p]) { const [head, b64] = A[p].split(','), bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); blobs[p] = URL.createObjectURL(new Blob([u], { type: head.slice(5, head.indexOf(';')) })); }
+  return blobs[p];
+}
+
 export function pieceFromURL() {
   const id = new URLSearchParams(location.search).get('piece');
   return PIECES[id] || PIECES.valse;

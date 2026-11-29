@@ -4,7 +4,7 @@
    raccourcis clavier, bilan final.
    ===================================================================== */
 import { $, S, PIECE, SECTIONS, SEC_NAME, clamp, nowS, toast, on } from './core.js';
-import { PIECES, pageAt } from './pieces.js';
+import { PIECES, pageAt, asset } from './pieces.js';
 import { A, initAudio, loadMix, loadStems, loadSynth, resetMusic, startPlaying, ictus, tuneUp, currentBPM, resetScore, meter } from './audio.js';
 import { setSection, startCamera, nuanceLabel } from './gestures.js';
 import { replaceSectionWithGlb, setConductorPage } from './musicians.js';
@@ -128,7 +128,7 @@ export function initUI() {
 function toggleScore() { if (!PIECE.score) return; S.showScore = !S.showScore; $('score').classList.toggle('on', S.showScore); $('bScoreT').textContent = 'Partition : ' + (S.showScore ? 'oui' : 'non'); $('bScoreT').classList.toggle('green', S.showScore); }
 function showPage(p) {
   const n = PIECE.score.pages.length; p = clamp(p, 0, n - 1); SC.page = p;
-  if (SC.shown !== p) { $('scoreImg').src = PIECE.score.pages[p]; SC.shown = p; }
+  if (SC.shown !== p) { $('scoreImg').src = asset(PIECE.score.pages[p]); SC.shown = p; }
   $('scorePage').textContent = `${p + 1} / ${n}`;
   setConductorPage(p);
 }

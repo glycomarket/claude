@@ -3,6 +3,7 @@
    fichiers de l'utilisateur), solo exclusif, tempo, ictus, point d'orgue.
    (Moteur repris tel quel de la version monolithique : seule l'organisation change.)
    ===================================================================== */
+import { asset } from './pieces.js';
 import { $, S, VALSE, PIECE, SECTIONS, SEC_NAME, clamp, lerp, rnd, dbToGain, nowS, toast, emit } from './core.js';
 
 export const A = { ctx: null, els: [], gains: [], secs: [], secGain: {}, isStems: false, mode: 'media', meta: PIECE, ready: false };
@@ -46,7 +47,7 @@ function makeImpulse(sec, decay) {
 
 function makeEl(url) {
   const el = new Audio();
-  el.src = url; el.preload = 'auto';
+  el.src = asset(url); el.preload = 'auto';
   el.preservesPitch = true; el.mozPreservesPitch = true; el.webkitPreservesPitch = true;
   return el;
 }

@@ -1,11 +1,18 @@
-PHILHARMONIE DE NOËL — lancer le jeu sur votre ordinateur
-=========================================================
-1. Décompressez l'archive.
-2. Ouvrez un terminal dans le dossier « philharmonie-de-noel » et lancez :
-      python3 -m http.server 8765        (ou : python -m http.server 8765 sous Windows)
-3. Ouvrez http://localhost:8765/ dans Chrome, Edge ou Firefox.
-   (Double-cliquer sur index.html ne suffit pas : les modules JavaScript exigent un serveur local.)
-4. Choisissez le morceau, la vue et la qualité, puis « Diriger » ou « Écouter le concert ».
+PHILHARMONIE DE NOËL — jouer sur votre ordinateur
+=================================================
 
-La webcam (direction à deux mains) fonctionne dans cette version locale.
-Une connexion Internet est nécessaire au premier lancement (Three.js et la détection des mains se chargent depuis un CDN).
+LE PLUS SIMPLE : double-cliquez sur « Philharmonie-de-Noel.html »
+  → le jeu s'ouvre dans votre navigateur (Chrome ou Edge recommandés).
+  Tout est dans ce seul fichier : code, musiques, partition.
+  Une connexion Internet est nécessaire (Three.js, polices et détection des mains se chargent en ligne).
+
+  Webcam : la direction à la caméra fonctionne dans Chrome/Edge ; si la caméra est refusée,
+  utilisez la méthode « serveur local » ci-dessous.
+
+VERSION « DÉVELOPPEUR » (dossier philharmonie-de-noel/) :
+  1. Ouvrez un terminal dans ce dossier.
+  2. Lancez :  python3 -m http.server 8765     (Windows : python -m http.server 8765)
+  3. Ouvrez http://localhost:8765/
+  (Double-cliquer sur son index.html ne marche pas : les modules JavaScript exigent un serveur.)
+
+Commandes : souris/doigt = baguette · 1 2 3 4 = solo · 0 = Tutti · V = vue · P = partition · M = réglages.
