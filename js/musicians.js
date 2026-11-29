@@ -543,7 +543,7 @@ export function buildConductor() {
   g.add(pod);
   const st = build([P(G.cyl, 0x1a0a04, [0, .55, 0], [0, 0, 0], [.025, 1.1, .025], 'wood'), P(G.box, 0x2a1006, [0, 1.18, 0], [-.55, 0, 0], [.8, .5, .03], 'wood')]); st.position.set(0, .32, -.75); g.add(st);
   const t = PIECE.score ? scoreSpread(0) : sheetTexture('treble', 'Partition du chef');
-  const score = new THREE.Mesh(new THREE.PlaneGeometry(.74, .44), new THREE.MeshStandardMaterial({ map: t.map, emissive: 0xffe2b0, emissiveMap: t.emissiveMap, emissiveIntensity: .12, roughness: .85 }));
+  const score = new THREE.Mesh(new THREE.PlaneGeometry(.74, .44), new THREE.MeshStandardMaterial({ map: t.map, emissive: 0xffe2b0, emissiveMap: t.emissiveMap, emissiveIntensity: .06, roughness: .9, color: 0x8c8478 }));
   score.position.set(0, 1.515, -.728); score.rotation.set(-.55, 0, 0); g.add(score);
   const lamp = new THREE.Mesh(new THREE.BoxGeometry(.4, .03, .04), M.lamp); lamp.position.set(0, 1.74, -.62); g.add(lamp);
   const body = new THREE.Group(); body.position.y = .32; body.rotation.y = Math.PI; g.add(body);
