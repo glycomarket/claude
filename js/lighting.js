@@ -77,7 +77,7 @@ export function buildSectionSpots(scene) {
     const sp = new THREE.SpotLight(color, 200, 32, .36, .55, 2);
     const src = new THREE.Vector3(c.x * .55 + C.x * .45, 13, c.z * .5 + (C.z + 2) * .5);
     sp.position.copy(src); sp.target.position.copy(c);
-    sp.shadow.mapSize.set(1024, 1024); sp.shadow.bias = -.0004; sp.shadow.normalBias = .04; sp.shadow.radius = 2; sp.shadow.camera.near = 4; sp.shadow.camera.far = 24;
+    sp.shadow.mapSize.set(1024, 1024); sp.shadow.bias = -.0012; sp.shadow.normalBias = .07; sp.shadow.radius = 2; sp.shadow.camera.near = 6; sp.shadow.camera.far = 20;
     scene.add(sp, sp.target); L.spots[sec] = sp; sp.userData.center = c;
     const len = src.distanceTo(c), rad = Math.tan(.36) * len;
     const cone = new THREE.Mesh(new THREE.ConeGeometry(rad, len, 48, 1, true), beamMaterial(color.clone().lerp(new THREE.Color(1, 1, 1), .4)));

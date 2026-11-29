@@ -41,7 +41,7 @@ export function initMaterials() {
   M.paper = new THREE.MeshStandardMaterial({ ...V, roughness: .85, metalness: 0, envMapIntensity: .2 });
   M.needles = new THREE.MeshStandardMaterial({ ...V, map: nd.map, normalMap: nd.normalMap, normalScale: new THREE.Vector2(1.2, 1.2), roughness: .78, metalness: 0, envMapIntensity: .3 });
   // --- Sources lumineuses (seule exception autorisée au PBR) ---
-  M.lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.15, .75), toneMapped: true });
+  M.lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(.85, .66, .42), toneMapped: true });
   M.bulb = new THREE.MeshBasicMaterial({ ...V, toneMapped: true });
 
   const pq = parquet();
