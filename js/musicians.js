@@ -283,7 +283,7 @@ function lowerParts(standing, hip, female, dress) {
   const p = [], trou = 0x0e0e14;
   if (standing) {
     [-.1, .1].forEach(x => { p.push(P(G.cylT, female ? dress : trou, [x, hip / 2, 0], [0, 0, 0], [.072, hip, .072], female ? 'velvet' : 'cloth'), P(G.sph, 0x050505, [x, .045, .07], [0, 0, 0], [.05, .045, .12], 'patent')); });
-    if (female) p.push(P(lathe([[.0, 0], [.3, 0], [.26, hip * .5], [.2, hip], [0, hip]], 24), dress, [0, 0, 0], [0, 0, 0], [1, 1, .9], 'velvet'));
+    if (female) p.push(P(lathe([[.3, .008], [.26, hip * .5], [.2, hip], [0, hip]], 24), dress, [0, 0, 0], [0, 0, 0], [1, 1, .9], 'velvet'));
     return p;
   }
   const seatH = hip - .04;
@@ -293,7 +293,7 @@ function lowerParts(standing, hip, female, dress) {
   for (const x of [-.22, .22]) p.push(P(G.cyl, 0x2a140a, [x, seatH + .2, -.25], [-.1, 0, 0], [.016, .48, .016], 'wood'));
   if (female) {
     for (const x of [-.09, .09]) p.push(capsuleBetween([x, hip + .02, -.02], [x * 1.1, hip + .03, .36], .085, dress, 'velvet'));
-    const skirt = lathe([[.2, hip + .06], [.25, hip * .6], [.31, .05], [.33, 0], [0, 0]], 28), sp = skirt.attributes.position;
+    const skirt = lathe([[.2, hip + .06], [.25, hip * .6], [.31, .05], [.33, .008]], 28), sp = skirt.attributes.position;
     for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i), a = Math.atan2(z, x), f = 1 + .06 * Math.sin(a * 11) * (1 - y / (hip + .06)); sp.setX(i, x * f); sp.setZ(i, z * f); }
     skirt.computeVertexNormals();
     p.push(P(skirt, dress, [0, 0, .3], [0, 0, 0], [1, 1, .85], 'velvet'));
