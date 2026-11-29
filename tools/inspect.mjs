@@ -17,6 +17,7 @@ fs.mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+page.setDefaultTimeout(900000); // le rendu logiciel (SwiftShader) en Ultra 1080p peut prendre plusieurs secondes par image
 const logs = [];
 page.on('console', m => { if (['error', 'warning'].includes(m.type())) logs.push(`[${m.type()}] ${m.text()}`); });
 page.on('pageerror', e => logs.push('[pageerror] ' + e.message));
@@ -33,7 +34,7 @@ const sep = url.includes('?') ? '&' : '?';
 const t0 = Date.now();
 await page.goto(`${url}${sep}inspect=1&q=${q}`, { waitUntil: 'load' });
 await page.waitForFunction(() => window.__ready === true || /Erreur/.test(document.getElementById('load').textContent), null, { timeout: 180000 });
-console.log('Scène prête en', ((Date.now() - t0) / 1000).toFixed(1), 's —', await page.textContent('#load'));
+console.log('Scène prête en', ((Date.now() - t0) / 1000).toFixed(1), 's —', await page.evaluate(() => document.getElementById('load').textContent));
 // « Écouter le concert » (clic DOM : le rendu logiciel headless peut être trop lent pour l'attente d'actionnabilité)
 await page.evaluate(() => document.getElementById('goAuto').click());
 const frames = async n => { const f0 = await page.evaluate(() => window.__frames || 0); await page.waitForFunction(f => (window.__frames || 0) >= f, f0 + n, { timeout: 600000 }); };
