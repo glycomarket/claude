@@ -213,7 +213,7 @@ export function applySection(quiet) {
       [A.hp1, A.hp2].forEach(f => f.frequency.setTargetAtTime(lo, t, .05));
       [A.lp1, A.lp2].forEach(f => f.frequency.setTargetAtTime(hi, t, .05));
       A.dryG.gain.setTargetAtTime(dbToGain(-24), t, .08); A.isoG.gain.setTargetAtTime(1.25, t, .08);
-      if (!quiet && !applySection.told) { applySection.told = true; toast('Mixage unique : le pupitre est isolé par filtrage (le reste à -24 dB). Pour un solo 100 % pur, choisissez « Orchestre synthétique » dans Réglages.', 6500); }
+      if (!quiet && !applySection.told) { applySection.told = true; toast(PIECE.synth ? 'Mixage unique : le pupitre est isolé par filtrage (le reste à -24 dB). Pour un solo 100 % pur, choisissez « Orchestre synthétique » dans Réglages.' : 'Le pupitre est mis en avant par filtrage de l’enregistrement (le reste à -24 dB). Pour un solo 100 % pur, chargez un fichier par pupitre (Réglages › Son).', 6500); }
     } else { A.dryG.gain.setTargetAtTime(1, t, .08); A.isoG.gain.setTargetAtTime(0, t, .08); }
   }
 }

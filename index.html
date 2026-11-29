@@ -106,6 +106,7 @@ select,input[type=file]{width:100%;font:15px Jost,sans-serif;color:var(--ivory);
 .piece{position:relative;text-align:left;padding:14px 14px 12px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(160deg,rgba(255,230,190,.08),rgba(0,0,0,.25));color:var(--ivory);cursor:pointer;transition:border-color .2s,transform .15s,background .2s}
 .piece:hover{transform:translateY(-2px);border-color:rgba(241,198,107,.6)}
 .piece.on{border-color:var(--gold);background:linear-gradient(160deg,rgba(241,198,107,.28),rgba(120,60,10,.25));box-shadow:0 0 0 1px rgba(241,198,107,.4),0 8px 24px rgba(0,0,0,.35)}
+.piece:has(.tag) b{padding-right:78px}
 .piece b{display:block;font:700 19px/1.1 'Cormorant Garamond',serif;color:var(--gold);margin-bottom:5px}
 .piece small{display:block;font-size:12px;color:var(--muted);line-height:1.35}
 .piece .tag{position:absolute;top:10px;right:10px;font:600 10px/1 Jost,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#1d0b02;background:var(--gold);border-radius:6px;padding:4px 6px}

@@ -30,8 +30,8 @@ function framing(portrait, now, dt) {
   const c = solo ? L.spots[S.section].userData.center : null, push = clamp(st.soloT / 6, 0, 1);
   if (v === 'chef') {
     // œil du chef, légère respiration ; en solo on se tourne et on s'avance vers le pupitre
-    tmp.pos.set(C.x, portrait ? 2.3 : 2.12, C.z + (portrait ? .9 : .42));
-    tmp.look.set(C.x, .95, C.z - 6);
+    tmp.pos.set(C.x, portrait ? 2.45 : 2.3, C.z + (portrait ? .6 : .15));
+    tmp.look.set(C.x, 1.15, C.z - 6);
     if (solo) { tmp.look.set(c.x, .9, c.z); tmp.pos.lerp(tmp.c.set(C.x + (c.x - C.x) * .25, 2.0, C.z + (c.z - C.z) * .22), .35 + push * .25); }
     camFov(portrait ? 70 : 58);
   } else if (v === 'derriere') {
@@ -79,6 +79,6 @@ export function updateCamera(camera, dt, now) {
   // en vue « chef », on ne voit que ses bras et sa baguette
   if (conductor) {
     const fp = S.view === 'chef' && st.intro > .6 && !window.__camOverride;
-    conductor.body.children[0].visible = !fp; conductor.torso.children[0].visible = !fp; conductor.head.visible = !fp;
+    conductor.body.visible = !fp;
   }
 }
