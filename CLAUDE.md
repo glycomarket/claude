@@ -25,8 +25,9 @@ mesure (doigt, souris, clavier ou webcam MediaPipe), l'orchestre suit tempo, nua
 | `js/hall.js` | Salle dorée, parterre, Noël (sapins, boules, guirlandes), neige |
 | `js/lighting.js` | HDRI procédurale (PMREM), lumières, projecteurs de pupitre, faisceaux, poussière |
 | `js/postprocessing.js` | EffectComposer (MSAA, SSAO, bloom, OutputPass, vignettage), niveaux de qualité |
-| `js/cameraRig.js` | Caméra : ouverture, plan du chef, travelling amorti en solo |
-| `js/ui.js` | Modale, réglages, HUD, clavier, bilan final |
+| `js/cameraRig.js` | Vues : chef (1re personne), derrière le chef, balcon, cinéma ; travelling amorti en solo |
+| `js/ui.js` | Accueil (choix du morceau/vue/qualité), réglages à onglets, HUD, partition synchronisée, clavier, bilan |
+| `js/pieces.js` | Répertoire : enregistrement, grille de temps, mesure, pupitres, effectif, partition |
 
 Le moteur audio, la détection webcam et la logique de jeu (ictus, point d'orgue, solo exclusif)
 ne doivent pas changer de comportement lors d'un travail graphique.
@@ -61,3 +62,13 @@ ne doivent pas changer de comportement lors d'un travail graphique.
 - Après toute modification visuelle : `/inspect` (voir `.claude/commands/inspect.md`) —
   3 captures 1920×1080, console sans erreur, rien qui flotte, proportions crédibles.
 - `node --check` ne suffit pas (imports navigateur) : la vérification se fait dans Chromium.
+
+## Répertoire et tempo
+- Un morceau = une entrée de `PIECES` (`js/pieces.js`) : `url`, `beats` (instants des temps, en s),
+  `meter`, `oneUnit` (temps par geste en « battue à 1 »), `downbeat`, `layout` (`symphonic`|`brass`),
+  libellés de pupitres, bandes d'isolation, et éventuellement `score` (pages + repères mesure→temps).
+- Le morceau est choisi par `?piece=<id>` (la scène est reconstruite au rechargement).
+- Le tempo n'a pas de plafond fixe : vitesse = durée nominale du geste / intervalle réel entre
+  gestes, bornée à `RATE_MIN`–`RATE_MAX` (×0,35–×2,6) dans `js/audio.js`.
+- Ajouter un morceau : déposer l'audio (et les pages JPG) dans `music/<id>/`, extraire la grille
+  de temps (suivi de pulsation) dans `music/<id>/beats.js`, déclarer l'entrée dans `PIECES`.

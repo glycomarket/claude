@@ -12,8 +12,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { S, SECTIONS, SEC_NAME, clamp, lerp, dbToGain, smooth01, srnd, spick, schance, toast } from './core.js';
-import { A, barLen } from './audio.js';
+import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, dbToGain, smooth01, srnd, spick, schance, toast } from './core.js';
+import { A, musicBars } from './audio.js';
 import { P, G, merge, meshOf, build, lathe, transformParts, capsuleBetween } from './geometry.js';
 import { M } from './materials.js';
 import { instrumentGeo, between } from './instruments.js';
@@ -126,7 +126,7 @@ function lock(pos, dir, len, wid, thick, color) {
 }
 function hairParts(hair, style) {
   const out = [], hc = n => shade(hair, .85 + (n * 7919 % 100) / 330);
-  const capR = [.1, .113, .108], capC = [0, .113, -.008];
+  const capR = [.096, .108, .104], capC = [0, .112, -.01];
   if (style === 'bald') {
     out.push(P(new THREE.SphereGeometry(1, 28, 10, Math.PI * .55, Math.PI * .9, Math.PI * .42, Math.PI * .24), hair, [0, .1, -.004], [0, Math.PI, 0], [.101, .112, .109], 'hair'));
     return out;
@@ -320,9 +320,10 @@ const POSES = {
   glock: { L: [-.6, 0, .25, -1.2], R: [-.6, 0, -.25, -1.2] },
   cymbals: { L: [-.5, 0, .7, -1.3], R: [-.5, 0, -.7, -1.3] },
   harp: { L: [-.9, .3, .35, -1.2], R: [-.9, -.3, -.2, -1.0] },
-  piano: { L: [-.55, 0, .15, -1.1], R: [-.55, 0, -.15, -1.1] }
+  piano: { L: [-.55, 0, .15, -1.1], R: [-.55, 0, -.15, -1.1] },
+  snare: { L: [-.6, 0, .25, -1.25], R: [-.6, 0, -.25, -1.25] }
 };
-const IKTYPES = ['violin', 'viola', 'cello', 'bass', 'flute', 'oboe', 'clarinet', 'bassoon', 'trumpet', 'trombone', 'horn', 'tuba'];
+const IKTYPES = ['violin', 'viola', 'cello', 'bass', 'flute', 'oboe', 'clarinet', 'bassoon', 'trumpet', 'trombone', 'horn', 'tuba', 'euphonium'];
 const STRINGS = ['violin', 'viola', 'cello', 'bass'];
 const lowerBuckets = {}, standBuckets = { stand: [], lamp: [] }, sheetMats = { treble: [], bass: [] };
 const BASS_CLEF = ['cello', 'bass', 'bassoon', 'tuba', 'trombone'];
@@ -338,7 +339,7 @@ function handFrame(parent, pos, fingerDir, palmDir) {
 function addMusician(spec) {
   const { r, a, type, sec } = spec;
   const p = arcPos(r, a), y = tierY(r);
-  const standing = ['timpani', 'glock', 'cymbals'].includes(type);
+  const standing = ['timpani', 'glock', 'cymbals', 'snare'].includes(type);
   const hip = standing ? .92 : (type === 'bass' ? .74 : .5);
   const female = schance(.45), skin = spick(SKINS);
   const hair = female ? spick(HAIRS_F) : spick(HAIRS_M);
@@ -372,7 +373,7 @@ function addMusician(spec) {
     return { sh, el, wr, fingers };
   };
   const L = arm(1, .9, fingerAnim), R = arm(-1, type === 'trumpet' ? .6 : 1.0, fingerAnim && type === 'trumpet');
-  const m = { g, fb, torso, tm, head, L, R, type, sec, phase: srnd(0, .08), seed: srnd(0, 100), energy: .3, extra: {}, ik: IKTYPES.includes(type), wind: ['flute', 'oboe', 'clarinet', 'bassoon', 'trumpet', 'trombone', 'horn', 'tuba'].includes(type), female };
+  const m = { g, fb, torso, tm, head, L, R, type, sec, phase: srnd(0, .08), seed: srnd(0, 100), energy: .3, extra: {}, ik: IKTYPES.includes(type), wind: ['flute', 'oboe', 'clarinet', 'bassoon', 'trumpet', 'trombone', 'horn', 'tuba', 'euphonium'].includes(type), female };
   const mesh = (t, parent, pos, rot, cast = true) => { const ig = instrumentGeo(t); const o = meshOf(ig.geo, { cast }); if (pos) o.position.set(...pos); if (rot) o.rotation.set(...rot); parent.add(o); return o; };
   const anchor = (parent, pos) => { const o = new THREE.Object3D(); o.position.set(...pos); parent.add(o); return o; };
   const ex = m.extra;
@@ -398,7 +399,8 @@ function addMusician(spec) {
   else if (type === 'trombone') { const o = mesh('trombone', head, [.06, .04, .12], [.05, 0, 0]); ex.slide = mesh('slide', head, [-.04, -.05, .22], [.05, 0, 0]); ex.aL = anchor(o, [-.04, -.03, .12]); ex.aR = anchor(ex.slide, [0, -.02, .6]); }
   else if (type === 'horn') { const o = mesh('horn', torso, [-.2, .12, .14], [0, 0, .2]); ex.aL = anchor(o, [0, .13, .03]); ex.aR = anchor(o, [0, -.16, -.16]); }
   else if (type === 'tuba') { const o = mesh('tuba', torso, [0, -.25, .24], [-.15, 0, 0]); ex.aL = anchor(o, [.12, .45, .05]); ex.aR = anchor(o, [-.1, .4, .14]); }
-  else if (type === 'timpani' || type === 'glock') { ex.mL = mesh('mallet', L.wr, [0, -.04, .02], [-1.3, 0, 0], false); ex.mR = mesh('mallet', R.wr, [0, -.04, .02], [-1.3, 0, 0], false); }
+  else if (type === 'euphonium') { const o = mesh('euphonium', torso, [.02, -.06, .22], [-.2, 0, .1]); ex.aL = anchor(o, [.1, .3, .04]); ex.aR = anchor(o, [-.07, .27, .1]); }
+  else if (type === 'timpani' || type === 'glock' || type === 'snare') { ex.mL = mesh('mallet', L.wr, [0, -.04, .02], [-1.3, 0, 0], false); ex.mR = mesh('mallet', R.wr, [0, -.04, .02], [-1.3, 0, 0], false); }
   else if (type === 'cymbals') { ex.cL = mesh('cymbal', L.wr, [0, -.06, .02], [0, 0, -1.4]); ex.cR = mesh('cymbal', R.wr, [0, -.06, .02], [0, 0, 1.4]); }
   musicians.push(m);
   return m;
@@ -447,6 +449,13 @@ function addProp(type, r, a) {
     for (let i = 0; i < 9; i++) bars.push(P(G.cyl, 0xffffff, [.95 + i * .07, 1.1 - i * .04, .2], [0, 0, 0], [.018, 1.6 - i * .08, .018], 'goldPlain'));
     bars.push(P(G.box, 0x2a1208, [1.23, 1.95, .2], [0, 0, 0], [.75, .05, .05], 'wood'), P(G.cyl, 0x111111, [.95, .95, .2], [0, 0, 0], [.02, 1.9, .02], 'metalBlack'), P(G.cyl, 0x111111, [1.55, .95, .2], [0, 0, 0], [.02, 1.9, .02], 'metalBlack'));
     add(bars);
+  } else if (type === 'snare') {
+    add([P(G.cyl, 0xf2ead8, [0, .8, .5], [0, 0, 0], [.19, .15, .19], 'plain'), P(new THREE.CylinderGeometry(.195, .195, .13, 32, 1, true), 0xffffff, [0, .8, .5], [0, 0, 0], [1, 1, 1], 'silver'),
+      ...[-1, 1].map(s => P(new THREE.TorusGeometry(.195, .01, 8, 32), 0xffffff, [0, .8 + s * .075, .5], [Math.PI / 2, 0, 0], [1, 1, 1], 'silver')),
+      P(G.cyl, 0x222222, [0, .36, .5], [0, 0, 0], [.015, .72, .015], 'metalBlack'), ...[0, 1, 2].map(i => between([0, .05, .5], [Math.sin(i * 2.09) * .22, 0, .5 + Math.cos(i * 2.09) * .22], .01, 0x222222, 'metalBlack')),
+      // tubulaires
+      ...Array.from({ length: 8 }, (_, i) => P(G.cyl, 0xffffff, [.7 + i * .07, 1.15 - i * .04, .1], [0, 0, 0], [.02, 1.5 - i * .07, .02], 'goldPlain')),
+      P(G.box, 0x2a1208, [.95, 1.95, .1], [0, 0, 0], [.7, .05, .05], 'wood')]);
   } else if (type === 'bassdrum') {
     add([P(G.cyl, 0xf2ead8, [0, 0, 0], [0, 0, 0], [.48, .38, .48], 'plain'), P(new THREE.CylinderGeometry(.5, .5, .3, 32, 1, true), 0x6a1416, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'wood'),
       ...[-1, 1].map(s => P(new THREE.TorusGeometry(.49, .015, 8, 36), 0xffffff, [0, s * .19, 0], [Math.PI / 2, 0, 0], [1, 1, 1], 'silver'))], [.8, .62, .3], [0, .5, Math.PI / 2]);
@@ -475,6 +484,25 @@ export function buildOrchestra(sc) {
   scene = sc;
   const L = [];
   const row = (r, a0, a1, n, type, sec) => { for (let i = 0; i < n; i++) L.push({ r, a: n === 1 ? (a0 + a1) / 2 : a0 + (a1 - a0) * i / (n - 1), type, sec }); };
+  if (PIECE.layout === 'brass') buildBrassBand(row, L);
+  else buildSymphonic(row, L);
+  for (const k in lowerBuckets) { const mesh = build(lowerBuckets[k]); scene.add(mesh); lowerMeshes[k] = mesh; }
+  finishOrchestra();
+}
+// Brass band (effectif de « Une heureuse histoire écrite en pointillé… »)
+function buildBrassBand(row, L) {
+  row(3.0, -80, -40, 4, 'trumpet', 'violons');          // trompette piccolo + 3 trompettes en si♭
+  row(3.0, -18, 18, 3, 'horn', 'bois');                  // 3 cors en fa
+  row(3.0, 42, 72, 2, 'euphonium', 'cuivres');           // 2 euphoniums
+  row(4.55, -50, 4, 4, 'trombone', 'cuivres');           // 3 trombones + trombone basse
+  row(4.55, 34, 34, 1, 'tuba', 'violoncelles');
+  L.forEach(addMusician);
+  addProp('timpani', 7.4, 24); addMusician({ r: 7.0, a: 24, type: 'timpani', sec: 'violoncelles' });
+  addProp('glock', 7.4, -44); addMusician({ r: 7.0, a: -44, type: 'glock', sec: 'violoncelles' });
+  addProp('snare', 7.3, -6); addMusician({ r: 6.95, a: -6, type: 'snare', sec: 'violoncelles' });
+  addProp('bassdrum', 7.6, 52); addMusician({ r: 7.15, a: 49, type: 'cymbals', sec: 'violoncelles' });
+}
+function buildSymphonic(row, L) {
   row(3.0, -80, -30, 4, 'violin', 'violons'); row(3.0, -16, 16, 3, 'viola', 'violons'); row(3.0, 30, 80, 4, 'cello', 'violoncelles');
   row(4.35, -84, -54, 3, 'violin', 'violons'); row(4.35, -45, -20, 3, 'violin', 'violons'); row(4.35, -9, 9, 2, 'viola', 'violons'); row(4.35, 22, 52, 3, 'cello', 'violoncelles'); row(4.5, 64, 88, 3, 'bass', 'violoncelles');
   row(5.7, -86, -58, 4, 'violin', 'violons'); row(5.7, -26, -8, 2, 'flute', 'bois'); row(5.7, 8, 26, 2, 'oboe', 'bois'); row(5.9, 46, 76, 4, 'horn', 'cuivres');
@@ -488,13 +516,14 @@ export function buildOrchestra(sc) {
   addProp('timpani', 10.0, 6); addMusician({ r: 9.6, a: 6, type: 'timpani', sec: 'autres' });
   addProp('timpani', 10.0, 40); addMusician({ r: 9.6, a: 40, type: 'timpani', sec: 'autres' });
   addProp('bassdrum', 10.2, 62); addMusician({ r: 9.7, a: 58, type: 'cymbals', sec: 'autres' });
-  for (const k in lowerBuckets) { const mesh = build(lowerBuckets[k]); scene.add(mesh); lowerMeshes[k] = mesh; }
+}
+function finishOrchestra() {
   scene.add(build(standBuckets.stand));
   scene.add(build(standBuckets.lamp, { cast: false, receive: false }));
   // partitions : clé de sol / clé de fa, éclairées par la lampe du pupitre (émissif cuit + lumière réelle)
   for (const kind of ['treble', 'bass']) {
     const list = sheetMats[kind]; if (!list.length) continue;
-    const t = sheetTexture(kind, kind === 'bass' ? 'Violoncello' : 'Violino I');
+    const t = PIECE.score ? scoreSpread(0) : sheetTexture(kind, kind === 'bass' ? 'Violoncello' : 'Violino I');
     const mat = new THREE.MeshStandardMaterial({ map: t.map, emissive: 0xffe2b0, emissiveMap: t.emissiveMap, emissiveIntensity: .55, roughness: .85, metalness: 0, envMapIntensity: .2 });
     const sheets = new THREE.InstancedMesh(new THREE.PlaneGeometry(.37, .231), mat, list.length);
     list.forEach((mx, i) => sheets.setMatrixAt(i, mx)); sheets.receiveShadow = true; scene.add(sheets);
@@ -513,7 +542,7 @@ export function buildConductor() {
     ...[-.62, .62].map(x => P(G.cyl, 0xffffff, [x, .79, .1], [0, 0, 0], [.02, .92, .02], 'goldPlain'))]);
   g.add(pod);
   const st = build([P(G.cyl, 0x1a0a04, [0, .55, 0], [0, 0, 0], [.025, 1.1, .025], 'wood'), P(G.box, 0x2a1006, [0, 1.18, 0], [-.55, 0, 0], [.8, .5, .03], 'wood')]); st.position.set(0, .32, -.75); g.add(st);
-  const t = sheetTexture('treble', 'Partition du chef');
+  const t = PIECE.score ? scoreSpread(0) : sheetTexture('treble', 'Partition du chef');
   const score = new THREE.Mesh(new THREE.PlaneGeometry(.74, .44), new THREE.MeshStandardMaterial({ map: t.map, emissive: 0xffe2b0, emissiveMap: t.emissiveMap, emissiveIntensity: .5, roughness: .85 }));
   score.position.set(0, 1.515, -.728); score.rotation.set(-.55, 0, 0); g.add(score);
   const lamp = new THREE.Mesh(new THREE.BoxGeometry(.4, .03, .04), M.lamp); lamp.position.set(0, 1.74, -.62); g.add(lamp);
@@ -537,7 +566,7 @@ export function buildConductor() {
   const idx = []; for (let i = 0; i < TN - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } tg.setIndex(idx);
   const trail = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   trail.frustumCulled = false; trail.userData.noAO = true; scene.add(trail);
-  conductor = { g, torso, head, L, R, tip, trail, pts: [], TN };
+  conductor = { g, body, torso, head, L, R, tip, trail, pts: [], TN, score, page: 0 };
 }
 
 /* ---------- ANIMATION ---------- */
@@ -546,8 +575,7 @@ const _cd = new THREE.Vector3(), _seg = new THREE.Vector3(), _side = new THREE.V
 export function animateOrchestra(dt, now, camera) {
   const playing = S.phase === 'playing' || S.phase === 'fermata';
   const clk = playing ? S.musicClock : S.idleClock;
-  const t0 = A.meta ? A.meta.t0 : 0, bar = barLen();
-  const bars = (clk - t0) / bar;
+  const bars = musicBars(clk), M3 = A.meta && A.meta.meter ? A.meta.meter : 3;
   const fin = S.phase === 'finished' ? clamp((now - S.finishT) / 1.2, 0, 1) : 0;
   for (const m of musicians) {
     const sec = m.sec, band = sec === 'autres' ? (S.bands.violoncelles + S.bands.cuivres) * .5 : S.bands[sec] ?? .5;
@@ -584,15 +612,15 @@ export function animateOrchestra(dt, now, camera) {
       if (ex.hR) orientWrist(m.R, ex.hR, .8); else m.R.wr.rotation.set(-.15, 0, -.2);
       // main gauche : doigts qui frappent la touche + vibrato rapide sur les notes tenues
       if (m.L.fingers) {
-        const q = bars * 3 + m.phase * 7, qq = q - Math.floor(q), held = qq > .35;
+        const q = bars * M3 + m.phase * 7, qq = q - Math.floor(q), held = qq > .35;
         m.L.fingers.rotation.x = -Math.pow(1 - qq, 3) * .35 * e - (held ? Math.sin(now * 34 + m.seed) * .045 * e : 0);
         if (held && STRINGS.includes(m.type)) m.L.wr.rotateX(Math.sin(now * 34 + m.seed) * .03 * e);
       }
-      if (m.R.fingers) { const q = bars * 3, qq = q - Math.floor(q); m.R.fingers.rotation.x = -Math.pow(1 - qq, 4) * .4 * e; }
+      if (m.R.fingers) { const q = bars * M3, qq = q - Math.floor(q); m.R.fingers.rotation.x = -Math.pow(1 - qq, 4) * .4 * e; }
     } else {
       const P0 = POSES[m.type];
-      if (m.type === 'timpani' || m.type === 'glock') {
-        const q = bars * 3 + m.phase * 3, qq = q - Math.floor(q), left = Math.floor(q) % 2, stroke = Math.pow(1 - qq, 4) * e * 1.2;
+      if (m.type === 'timpani' || m.type === 'glock' || m.type === 'snare') {
+        const q = bars * M3 + m.phase * 3, qq = q - Math.floor(q), left = Math.floor(q) % 2, stroke = Math.pow(1 - qq, 4) * e * 1.2;
         setArm(m.L, P0.L, left ? stroke * -.5 + .3 * e : .2 * e, 0, left ? stroke * .5 : 0);
         setArm(m.R, P0.R, !left ? stroke * -.5 + .3 * e : .2 * e, 0, !left ? stroke * .5 : 0);
         m.L.wr.rotation.x = left ? -stroke * .6 : 0; m.R.wr.rotation.x = !left ? -stroke * .6 : 0;
@@ -619,7 +647,7 @@ export function animateOrchestra(dt, now, camera) {
     conductor.torso.rotation.y = -nx * .12 + (secIdx < 0 ? 0 : -lx * .08);
     conductor.head.rotation.y = secIdx < 0 ? -nx * .1 : -lx * .35;
     conductor.tip.material.opacity = .7 + S.flash * .3;
-    conductor.tip.scale.setScalar(.3 + S.flash * .35);
+    conductor.tip.scale.setScalar(.12 + S.flash * .18);
     // ruban lumineux : face à la caméra
     conductor.g.updateMatrixWorld(true);
     const tp = new THREE.Vector3().setFromMatrixPosition(conductor.tip.matrixWorld);
@@ -670,4 +698,34 @@ export async function replaceSectionWithGlb(sec, url) {
     if (lowerMeshes[sec]) lowerMeshes[sec].visible = false;
     toast(`Modèle chargé pour le pupitre : ${SEC_NAME[sec]}.`);
   } catch (err) { console.warn(err); toast('Ce fichier .glb n’a pas pu être chargé.'); }
+}
+
+/* ---------- Vraie partition sur les pupitres (morceaux avec partition) ---------- */
+const pageImgs = [];
+function loadPage(i) {
+  if (!pageImgs[i]) { const im = new Image(); im.src = PIECE.score.pages[i]; pageImgs[i] = im; }
+  return pageImgs[i];
+}
+// Double page (page i à gauche, i+1 à droite) sur papier ivoire, dessinée quand les images arrivent
+export function scoreSpread(i) {
+  const c = document.createElement('canvas'); c.width = 1400; c.height = 990;
+  const g = c.getContext('2d');
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const em = new THREE.CanvasTexture(c); em.colorSpace = THREE.SRGBColorSpace;
+  const draw = () => {
+    g.fillStyle = '#f6efdc'; g.fillRect(0, 0, 1400, 990);
+    [i, i + 1].forEach((k, j) => { const im = PIECE.score.pages[k] && loadPage(k); if (im && im.complete && im.naturalWidth) { g.globalCompositeOperation = 'multiply'; g.drawImage(im, j * 700 + 10, 0, 680, 990); g.globalCompositeOperation = 'source-over'; } });
+    const fold = g.createLinearGradient(640, 0, 760, 0); fold.addColorStop(0, 'rgba(0,0,0,0)'); fold.addColorStop(.5, 'rgba(110,70,20,.25)'); fold.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = fold; g.fillRect(640, 0, 120, 990);
+    map.needsUpdate = true; em.needsUpdate = true;
+  };
+  [i, i + 1].forEach(k => { if (PIECE.score.pages[k]) loadPage(k).addEventListener('load', draw); });
+  draw();
+  return { map, emissiveMap: em, draw };
+}
+// La partition du chef tourne ses pages avec la musique
+export function setConductorPage(p) {
+  if (!conductor || !PIECE.score || conductor.page === p) return;
+  conductor.page = p; const sp = scoreSpread(p - (p % 2));
+  const m = conductor.score.material; m.map = sp.map; m.emissiveMap = sp.emissiveMap; m.needsUpdate = true;
 }

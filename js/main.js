@@ -4,7 +4,7 @@
    ===================================================================== */
 import * as THREE from 'three';
 import { $, S, isMobile, URLQ, toast } from './core.js';
-import { A, buildScore, tempoStep, readBands } from './audio.js';
+import { A, buildScore, tempoStep, readBands, ictus, currentBPM } from './audio.js';
 import { gestureStep, drawGuide, drawLeftRing, cameraStep, setPicker, setSection, resizeGuide } from './gestures.js';
 import { TEX } from './textures.js';
 import { initMaterials } from './materials.js';
@@ -27,7 +27,7 @@ function init() {
   TEX.aniso = renderer.capabilities.getMaxAnisotropy();
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x120406);
-  scene.fog = new THREE.FogExp2(0x1c0a08, .018);
+  scene.fog = new THREE.FogExp2(0x1c0a08, .012);
   camera = new THREE.PerspectiveCamera(50, S.w / S.h, .1, 140);
 
   initMaterials();
@@ -49,7 +49,7 @@ function applyQuality(q, silent) {
   $('sQual').value = q;
   if (!silent) toast('Qualité graphique : ' + ({ eco: 'Éco', high: 'Haute', ultra: 'Ultra' })[q]);
 }
-setUIHooks({ setQuality: q => applyQuality(q) });
+setUIHooks({ setQuality: (q, silent) => applyQuality(q, silent) });
 
 function onResize() {
   S.w = innerWidth; S.h = innerHeight;
@@ -95,7 +95,7 @@ try {
 // Accès de débogage / inspection visuelle (Playwright)
 window.__S = S;
 window.__app = {
-  begin, setSection, C, musicians,
+  begin, setSection, C, musicians, ictus, currentBPM,
   get renderer() { return renderer; }, get camera() { return camera; }, get scene() { return scene; },
   shot(pos, look, fov) { window.__camOverride = pos ? { pos: new THREE.Vector3(...pos), look: new THREE.Vector3(...look), fov } : null; },
   info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, isMobile })

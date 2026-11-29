@@ -91,6 +91,41 @@ select,input[type=file]{width:100%;font:15px Jost,sans-serif;color:var(--ivory);
  #cam{width:136px;height:102px;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 120px)}
  #rail{width:40px}
 }
+
+/* --- V4 : menu, onglets, sélecteur de morceau, partition --- */
+#viewBtn{pointer-events:auto;min-height:52px;padding:0 16px;border-radius:16px}
+.tabs{display:flex;gap:4px;margin:12px 0 4px;padding:4px;border-radius:12px;background:rgba(0,0,0,.25)}
+.tab{flex:1;font:600 13px/1 Jost,sans-serif;color:var(--muted);background:none;border:0;border-radius:9px;padding:9px 4px;cursor:pointer}
+.tab.on{background:linear-gradient(180deg,rgba(241,198,107,.35),rgba(170,110,30,.3));color:#fff}
+.pane{display:none}.pane.on{display:block}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{flex:1 1 40%;font:500 13px/1.2 Jost,sans-serif;color:var(--ivory);background:rgba(255,230,190,.07);border:1px solid var(--line);border-radius:10px;padding:10px 8px;cursor:pointer;min-height:40px}
+.seg button.on{background:linear-gradient(180deg,rgba(241,198,107,.4),rgba(170,110,30,.32));border-color:var(--gold);color:#fff}
+#card{width:min(620px,100%)}
+.pieces{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 14px}
+.piece{position:relative;text-align:left;padding:14px 14px 12px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(160deg,rgba(255,230,190,.08),rgba(0,0,0,.25));color:var(--ivory);cursor:pointer;transition:border-color .2s,transform .15s,background .2s}
+.piece:hover{transform:translateY(-2px);border-color:rgba(241,198,107,.6)}
+.piece.on{border-color:var(--gold);background:linear-gradient(160deg,rgba(241,198,107,.28),rgba(120,60,10,.25));box-shadow:0 0 0 1px rgba(241,198,107,.4),0 8px 24px rgba(0,0,0,.35)}
+.piece b{display:block;font:700 19px/1.1 'Cormorant Garamond',serif;color:var(--gold);margin-bottom:5px}
+.piece small{display:block;font-size:12px;color:var(--muted);line-height:1.35}
+.piece .tag{position:absolute;top:10px;right:10px;font:600 10px/1 Jost,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#1d0b02;background:var(--gold);border-radius:6px;padding:4px 6px}
+.opts{display:flex;gap:10px;margin-top:12px}
+.opts label{flex:1;font-size:12px;color:var(--muted);text-align:left}
+.opts select{padding:7px;font-size:14px}
+#score{position:fixed;z-index:19;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 72px);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 70px);width:min(300px,28vw);padding:10px;display:none;flex-direction:column;gap:8px}
+#score.on{display:flex}
+#score header{display:flex;flex-direction:column}
+#score header b{font:700 15px/1.15 'Cormorant Garamond',serif;color:var(--gold)}
+#score header span{font-size:11px;color:var(--muted)}
+#scoreImgWrap{flex:1;min-height:0;border-radius:8px;overflow:hidden;background:#f6efdc;cursor:zoom-in}
+#scoreImg{width:100%;height:100%;object-fit:contain;display:block}
+#score.big{width:min(760px,92vw);left:50%;right:auto;transform:translateX(-50%);z-index:35}
+#score.big #scoreImgWrap{cursor:zoom-out}
+#score nav{display:flex;gap:6px;align-items:center}
+#score nav .btn{min-height:34px;padding:0 10px}
+#score nav span{flex:1;text-align:center;font-size:12px;color:var(--muted)}
+#scoreFollow.on{border-color:var(--gold);color:#fff}
+@media (max-width:720px){.pieces{grid-template-columns:1fr}#score{width:46vw;top:auto;height:42vh}#viewBtn{min-height:44px;padding:0 10px}#viewName{display:none}}
 @media (prefers-reduced-motion:reduce){#panel,#modal,#toast{transition:none}}
 </style>
 </head>
@@ -99,9 +134,9 @@ select,input[type=file]{width:100%;font:15px Jost,sans-serif;color:var(--ivory);
 <canvas id="guide"></canvas>
 
 <header id="top">
-  <div id="brand" class="glass"><b>Philharmonie de Noël</b><span>La Valse de Noël · 3/4 · V3</span></div>
+  <div id="brand" class="glass"><b>Philharmonie de Noël</b><span id="brandSub">La Valse de Noël · 3/4</span></div>
   <div id="stats" class="glass">
-    <div class="st"><small>Tempo</small><strong id="hTempo">60 BPM</strong></div>
+    <div class="st"><small>Tempo</small><strong id="hTempo">♩ = 180</strong></div>
     <div class="st"><small>Nuance</small><strong><i id="hDyn">mf</i></strong></div>
     <div class="st"><small>Pupitre</small><strong id="hSec">Tutti</strong></div>
     <div class="st"><small>Orchestre</small><strong id="hState"><span id="state-dot"></span>Attend</strong></div>
@@ -116,83 +151,99 @@ select,input[type=file]{width:100%;font:15px Jost,sans-serif;color:var(--ivory);
 </div>
 
 <footer id="bottom">
-  <div id="chips" class="glass">
-    <button class="chip on" data-sec="tutti">Tutti</button>
-    <button class="chip" data-sec="violons"><span class="sw" style="background:#f2a65a"></span>Violons</button>
-    <button class="chip" data-sec="bois"><span class="sw" style="background:#7fd18c"></span>Bois</button>
-    <button class="chip" data-sec="cuivres"><span class="sw" style="background:#ffd35c"></span>Cuivres</button>
-    <button class="chip" data-sec="violoncelles"><span class="sw" style="background:#d98cff"></span>Violoncelles</button>
-  </div>
+  <div id="chips" class="glass"></div>
+  <button id="viewBtn" class="btn glass" aria-label="Changer de vue" title="Changer de vue (V)">◉ <span id="viewName">Chef</span></button>
   <button id="menuBtn" class="btn glass" aria-label="Réglages">☰ Réglages</button>
 </footer>
 
 <div id="cam" class="glass"><canvas id="camCanvas" width="320" height="240"></canvas></div>
 
 <aside id="panel" class="glass" aria-label="Réglages">
-  <button id="closePanel" class="btn">✕</button>
+  <button id="closePanel" class="btn" aria-label="Fermer">✕</button>
   <h2>Pupitre du chef</h2>
-  <p>Réglez la direction, la source sonore et le rendu.</p>
+  <nav class="tabs" role="tablist">
+    <button class="tab on" data-tab="dir">Direction</button><button class="tab" data-tab="son">Son</button><button class="tab" data-tab="vue">Image</button><button class="tab" data-tab="aide">Aide</button>
+  </nav>
 
-  <h3>Direction</h3>
-  <div class="row">
-    <button id="bCam" class="btn red">Démarrer la caméra</button>
-    <button id="bAuto" class="btn">Pilote auto : non</button>
-  </div>
-  <div class="row" style="margin-top:6px">
-    <button id="bPat1" class="btn green">Battue à 1 temps</button>
-    <button id="bPat3" class="btn">Battue à 3 temps</button>
-  </div>
-  <div class="row" style="margin-top:6px">
-    <button id="bSwap" class="btn">Inverser les mains : non</button>
-    <button id="bRestart" class="btn">Reprendre au début</button>
-  </div>
+  <section class="pane on" data-pane="dir">
+    <h3>Morceau</h3>
+    <select id="sPiece"></select>
+    <h3>Battue</h3>
+    <div class="seg" id="segPattern"><button data-p="1" class="on">Un geste par <span id="unitName">mesure</span></button><button data-p="m">Battue à <span id="meterN">3</span> temps</button></div>
+    <div class="row" style="margin-top:8px">
+      <button id="bCam" class="btn red">Démarrer la caméra</button>
+      <button id="bAuto" class="btn">Pilote auto : non</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button id="bSwap" class="btn">Inverser les mains : non</button>
+      <button id="bRestart" class="btn">Reprendre au début</button>
+    </div>
+    <label class="rng">Sensibilité de l'ictus <span id="vSens">1.0</span></label>
+    <input id="rSens" type="range" min="0.5" max="2" step="0.1" value="1">
+    <label class="rng">Amplitude pour fortissimo <span id="vAmp">1.0</span></label>
+    <input id="rAmp" type="range" min="0.5" max="2" step="0.1" value="1">
+    <label class="rng">Lissage du geste <span id="vSmooth">0.5</span></label>
+    <input id="rSmooth" type="range" min="0" max="0.9" step="0.05" value="0.5">
+    <p>Le tempo suit librement votre baguette (de ×0,35 à ×2,6 du tempo écrit) : accélérez, ralentissez, l'orchestre vous suit.</p>
+  </section>
 
-  <label class="rng">Sensibilité de l'ictus <span id="vSens">1.0</span></label>
-  <input id="rSens" type="range" min="0.5" max="2" step="0.1" value="1">
-  <label class="rng">Amplitude pour fortissimo <span id="vAmp">1.0</span></label>
-  <input id="rAmp" type="range" min="0.5" max="2" step="0.1" value="1">
-  <label class="rng">Lissage du geste <span id="vSmooth">0.5</span></label>
-  <input id="rSmooth" type="range" min="0" max="0.9" step="0.05" value="0.5">
+  <section class="pane" data-pane="son">
+    <h3>Source sonore</h3>
+    <select id="sSource">
+      <option value="piece">Enregistrement du morceau</option>
+      <option value="synth">Orchestre synthétique multipiste (valse, solo pur)</option>
+      <option value="files">Mes fichiers MP3…</option>
+    </select>
+    <input id="fAudio" type="file" accept="audio/*" multiple style="display:none">
+    <p>Un seul fichier : mixage complet. Quatre fichiers (un par pupitre dans le nom) : stems synchronisés, solo 100 % pur.</p>
+    <h3>Musiciens 3D (.glb)</h3>
+    <select id="sGlbSec"></select>
+    <input id="fGlb" type="file" accept=".glb,.gltf">
+    <p>Un modèle Mixamo/Sketchfab remplace les musiciens procéduraux du pupitre ; son animation suit le tempo.</p>
+  </section>
 
-  <h3>Source sonore</h3>
-  <select id="sSource">
-    <option value="valse">La Valse de Noël (votre enregistrement)</option>
-    <option value="synth">Orchestre synthétique multipiste (4 pistes, solo pur)</option>
-    <option value="files">Mes fichiers MP3…</option>
-  </select>
-  <input id="fAudio" type="file" accept="audio/*" multiple style="display:none">
-  <p>Un seul fichier : mixage complet. Quatre fichiers (violons, bois, cuivres, violoncelles dans le nom) : un stem par pupitre, synchronisés.</p>
+  <section class="pane" data-pane="vue">
+    <h3>Point de vue</h3>
+    <div class="seg" id="segView"></div>
+    <h3>Affichage</h3>
+    <div class="row"><button id="bGuide" class="btn green">Guide de battue : oui</button><button id="bScoreT" class="btn green">Partition : oui</button></div>
+    <h3>Qualité graphique</h3>
+    <select id="sQual">
+      <option value="eco">Éco (sans ombres ni post-traitement)</option>
+      <option value="high" selected>Haute (ombres 2048, bloom, MSAA ×4)</option>
+      <option value="ultra">Ultra (ombres 4096 + projecteurs, SSAO)</option>
+    </select>
+  </section>
 
-  <h3>Musiciens 3D (.glb)</h3>
-  <select id="sGlbSec">
-    <option value="violons">Pupitre des violons</option>
-    <option value="bois">Pupitre des bois</option>
-    <option value="cuivres">Pupitre des cuivres</option>
-    <option value="violoncelles">Pupitre des violoncelles</option>
-  </select>
-  <input id="fGlb" type="file" accept=".glb,.gltf">
-  <p>Un modèle Mixamo/Sketchfab remplace les musiciens procéduraux du pupitre ; son animation suit le tempo.</p>
+  <section class="pane" data-pane="aide">
+    <h3>Diriger</h3>
+    <p><b>Souris / doigt</b> : un mouvement vers le bas puis un rebond = un temps. L'ampleur du geste donne la nuance. Arrêtez-vous : point d'orgue.</p>
+    <p><b>Caméra</b> : main droite = baguette (tempo et ampleur) · main gauche ouverte = solo du pupitre visé, sa hauteur règle la nuance · poing fermé = Tutti.</p>
+    <h3>Clavier</h3>
+    <p><b>Entrée</b> ou <b>B</b> : battre un temps · <b>1 2 3 4</b> : solo · <b>0</b>/<b>Espace</b> : Tutti · <b>↑ ↓</b> : nuance · <b>V</b> : changer de vue · <b>P</b> : partition · <b>A</b> : pilote auto · <b>M</b> : réglages · <b>Échap</b> : fermer.</p>
+  </section>
+</aside>
 
-  <h3>Clavier</h3>
-  <p><b>1 2 3 4</b> : solo Violons, Bois, Cuivres, Violoncelles · <b>0</b> ou <b>Espace</b> : Tutti · <b>↑ ↓</b> : nuance · <b>Entrée</b> ou <b>B</b> : battre un temps · <b>A</b> : pilote auto · <b>M</b> : réglages · <b>Échap</b> : fermer.</p>
-
-  <h3>Rendu</h3>
-  <select id="sQual">
-    <option value="eco">Éco (sans ombres ni post-traitement)</option>
-    <option value="high" selected>Haute (ombres 2048, bloom, MSAA ×4, vignettage)</option>
-    <option value="ultra">Ultra (ombres 4096 + projecteurs, SSAO, bloom, MSAA ×4)</option>
-  </select>
+<aside id="score" class="glass" aria-label="Partition">
+  <header><b id="scoreTitle">Partition</b><span id="scorePart"></span></header>
+  <div id="scoreImgWrap"><img id="scoreImg" alt="Page de la partition"></div>
+  <nav><button id="scorePrev" class="btn" aria-label="Page précédente">‹</button><span id="scorePage">1 / 18</span><button id="scoreFollow" class="btn on" title="Suivre la musique">Suivi auto</button><button id="scoreNext" class="btn" aria-label="Page suivante">›</button></nav>
 </aside>
 
 <div id="modal">
   <div id="card" class="glass">
     <div class="kicker">Ce soir, à la Philharmonie</div>
-    <h1>La Valse de Noël</h1>
-    <p>Battez la mesure : l'orchestre suit votre tempo, l'ampleur du geste donne la nuance, la main gauche (ou les boutons) met un pupitre en avant. Arrêtez-vous deux secondes : point d'orgue.</p>
+    <h1 id="cardTitle">Prenez la baguette</h1>
+    <p id="cardText">Choisissez votre morceau. L'orchestre suit votre tempo, l'ampleur du geste donne la nuance, la main gauche met un pupitre en avant. Arrêtez-vous : point d'orgue.</p>
+    <div id="pieces" class="pieces"></div>
     <div class="acts">
-      <button id="goTouch" class="btn primary">Diriger au doigt ou à la souris</button>
-      <button id="goCam" class="btn red">Diriger avec la caméra</button>
+      <button id="goTouch" class="btn primary">Diriger à la souris ou au doigt</button>
+      <button id="goCam" class="btn red">Diriger avec la caméra (deux mains)</button>
       <button id="goAuto" class="btn">Écouter le concert (pilote auto)</button>
+    </div>
+    <div class="opts">
+      <label>Vue <select id="sViewStart"></select></label>
+      <label>Qualité <select id="sQualStart"><option value="eco">Éco</option><option value="high">Haute</option><option value="ultra">Ultra</option></select></label>
     </div>
     <div id="load">Préparation de la salle…</div>
   </div>

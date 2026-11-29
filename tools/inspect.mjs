@@ -12,6 +12,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const url = process.argv[2] || 'http://localhost:8765/';
 const out = process.argv[3] || 'shots';
 const q = process.argv[4] || 'ultra';
+const piece = process.env.PIECE || 'valse';
 const W = +(process.env.W || 1920), H = +(process.env.H || 1080);
 fs.mkdirSync(out, { recursive: true });
 
@@ -32,7 +33,7 @@ if (process.env.THREE_LOCAL) {
 }
 const sep = url.includes('?') ? '&' : '?';
 const t0 = Date.now();
-await page.goto(`${url}${sep}inspect=1&q=${q}`, { waitUntil: 'load' });
+await page.goto(`${url}${sep}inspect=1&q=${q}&piece=${piece}`, { waitUntil: 'load' });
 await page.waitForFunction(() => window.__ready === true || /Erreur/.test(document.getElementById('load').textContent), null, { timeout: 180000 });
 console.log('Scène prête en', ((Date.now() - t0) / 1000).toFixed(1), 's —', await page.evaluate(() => document.getElementById('load').textContent));
 // « Écouter le concert » (clic DOM : le rendu logiciel headless peut être trop lent pour l'attente d'actionnabilité)

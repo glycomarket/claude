@@ -36,8 +36,8 @@ export function buildEnvironment(renderer, scene) {
 }
 
 export function buildLights(scene) {
-  L.fill = new THREE.HemisphereLight(0xffe2b8, 0x2a0e06, 1.15); scene.add(L.fill);
-  const key = L.key = new THREE.DirectionalLight(0xffe6c4, 2.3);
+  L.fill = new THREE.HemisphereLight(0xffe2b8, 0x1a0804, .75); scene.add(L.fill);
+  const key = L.key = new THREE.DirectionalLight(0xffe6c4, 1.9);
   key.position.set(-7, 17, 14); key.target.position.set(0, 0, 0);
   const sc = key.shadow.camera; sc.left = -15; sc.right = 15; sc.top = 14; sc.bottom = -10; sc.near = 4; sc.far = 45;
   key.shadow.bias = -.0002; key.shadow.normalBias = .035; key.shadow.radius = 3;
@@ -96,7 +96,7 @@ export function updateLights(dt, now) {
   const playing = S.phase === 'playing' || S.phase === 'fermata';
   SECTIONS.forEach(sec => {
     const on = S.section === sec, tutti = S.section === 'tutti', sp = L.spots[sec];
-    const target = (on ? 620 : tutti ? (playing ? 200 + S.bands[sec] * 160 : 160) : 45) * (S.phase === 'finished' ? 1.5 : 1);
+    const target = (on ? 700 : tutti ? (playing ? 260 + S.bands[sec] * 180 : 220) : 40) * (S.phase === 'finished' ? 1.5 : 1);
     sp.intensity += (target - sp.intensity) * clamp(dt * 5, 0, 1);
     const b = L.beams[sec].material.uniforms; b.uOpacity.value = clamp(sp.intensity / 620, 0, 1) * .16; b.uTime.value = now;
     const d = L.dusts[sec], pa = d.geometry.attributes.position, base = d.userData.base;

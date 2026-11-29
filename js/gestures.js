@@ -52,61 +52,62 @@ export function gestureStep(dt, now) {
 }
 export function nuanceLabel(db) { return db < -14 ? 'pp' : db < -9.5 ? 'p' : db < -5 ? 'mp' : db < -1.5 ? 'mf' : db < 1.5 ? 'f' : 'ff'; }
 const gc = $('guide'), g2 = gc.getContext('2d');
+// Schémas de battue classiques (coordonnées normalisées : x vers la droite, y vers le bas)
+const SHAPES = {
+  2: [[0, 1], [.55, .1]],
+  3: [[-.18, 1], [1, .55], [.05, -1]],
+  4: [[0, 1], [-.95, .45], [1, .5], [.05, -1]]
+};
 function guideGeom() {
-  const cx = S.w * .5, cy = S.h * (S.w / S.h < 1 ? .56 : .6), rx = Math.min(S.w * .2, 170), ry = Math.min(S.h * .15, 120);
-  if (S.pattern === 1) return { cx, cy, rx, ry, nodes: [{ x: cx, y: cy + ry, n: '1' }] };
-  return { cx, cy, rx, ry, nodes: [{ x: cx - rx * .18, y: cy + ry, n: '1' }, { x: cx + rx * 1.0, y: cy + ry * .55, n: '2' }, { x: cx + rx * .05, y: cy - ry, n: '3' }] };
+  const portrait = S.w / S.h < 1, cx = S.w * .5, cy = S.h * (portrait ? .56 : .58), rx = Math.min(S.w * .17, 150), ry = Math.min(S.h * .13, 105);
+  if (S.pattern === 1) return { cx, cy, rx, ry, n: 1, nodes: [{ x: cx, y: cy + ry, n: '1' }] };
+  const sh = SHAPES[S.pattern] || SHAPES[4];
+  return { cx, cy, rx, ry, n: sh.length, nodes: sh.map(([x, y], i) => ({ x: cx + x * rx, y: cy + y * ry, n: String(i + 1) })) };
 }
 function guidePoint(ph, G0) {
   if (S.pattern === 1) {
     const y = G0.cy + G0.ry - 2 * G0.ry * Math.pow(Math.sin(Math.PI * ph), 1.3);
     return { x: G0.cx + G0.rx * .22 * Math.sin(Math.PI * 2 * ph), y };
   }
-  const n = G0.nodes, s = Math.min(2, Math.floor(ph * 3)), u = ph * 3 - s, a = n[s], b = n[(s + 1) % 3];
-  const cX = (a.x + b.x) / 2 + (s === 2 ? -G0.rx * .5 : 0), cY = Math.max(a.y, b.y) + G0.ry * .32;
+  const N = G0.n, n = G0.nodes, s = Math.min(N - 1, Math.floor(ph * N)), u = ph * N - s, a = n[s], b = n[(s + 1) % N];
+  const cX = (a.x + b.x) / 2 + (s === N - 1 ? -G0.rx * .35 : 0), cY = Math.max(a.y, b.y) + G0.ry * .3;
   const e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2, iu = 1 - e;
   return { x: iu * iu * a.x + 2 * iu * e * cX + e * e * b.x, y: iu * iu * a.y + 2 * iu * e * cY + e * e * b.y };
 }
 export function drawGuide(now) {
   g2.clearRect(0, 0, S.w, S.h);
   if (!S.started) return;
-  const G0 = guideGeom(), ph = musicPhase(), alpha = S.phase === 'finished' ? .2 : 1;
+  const G0 = guideGeom(), ph = musicPhase(), alpha = S.phase === 'finished' ? .2 : 1, N = G0.n;
   g2.save(); g2.globalAlpha = alpha; g2.lineCap = 'round'; g2.lineJoin = 'round';
-  // tracé complet de la battue
-  g2.shadowColor = 'rgba(255,255,255,.9)'; g2.shadowBlur = 14; g2.strokeStyle = 'rgba(255,255,255,.42)'; g2.lineWidth = 3;
-  g2.beginPath(); for (let i = 0; i <= 90; i++) { const p = guidePoint(i / 90, G0); i ? g2.lineTo(p.x, p.y) : g2.moveTo(p.x, p.y); } g2.stroke();
-  // flèches
-  g2.fillStyle = 'rgba(255,255,255,.75)';
-  [.18, .5, .82].forEach(t => { const a = guidePoint(t, G0), b = guidePoint(t + .01, G0), an = Math.atan2(b.y - a.y, b.x - a.x); g2.save(); g2.translate(a.x, a.y); g2.rotate(an); g2.beginPath(); g2.moveTo(8, 0); g2.lineTo(-5, -5); g2.lineTo(-5, 5); g2.fill(); g2.restore(); });
-  // temps numérotés
-  const cur = S.pattern === 1 ? 0 : Math.min(2, Math.floor(ph * 3));
-  G0.nodes.forEach((n, i) => {
-    const prox = S.pattern === 1 ? Math.pow(1 - Math.min(ph, 1 - ph) * 2, 6) : (i === (cur + 1) % 3 ? Math.pow(ph * 3 - cur, 3) : 0);
-    const r = 15 + prox * 8;
-    const halo = g2.createRadialGradient(n.x, n.y, 1, n.x, n.y, r * 2.2);
-    halo.addColorStop(0, 'rgba(255,255,255,.95)'); halo.addColorStop(.45, `rgba(255,236,180,${.35 + prox * .4})`); halo.addColorStop(1, 'rgba(255,255,255,0)');
-    g2.fillStyle = halo; g2.beginPath(); g2.arc(n.x, n.y, r * 2.2, 0, 7); g2.fill();
-    g2.fillStyle = '#fff'; g2.beginPath(); g2.arc(n.x, n.y, r * .72, 0, 7); g2.fill();
-    g2.shadowBlur = 0; g2.fillStyle = '#2a0a10'; g2.font = '700 15px Jost,sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(n.n, n.x, n.y + 1); g2.shadowBlur = 14;
-  });
-  // orbe-guide calé sur la musique
-  const o = guidePoint(ph, G0), og = g2.createRadialGradient(o.x, o.y, 1, o.x, o.y, 26);
-  og.addColorStop(0, '#fff'); og.addColorStop(.4, 'rgba(255,255,255,.8)'); og.addColorStop(1, 'rgba(255,255,255,0)');
-  g2.fillStyle = og; g2.beginPath(); g2.arc(o.x, o.y, 26, 0, 7); g2.fill();
+  if (S.showGuide) {
+    // tracé discret de la battue
+    g2.shadowColor = 'rgba(255,230,180,.6)'; g2.shadowBlur = 8; g2.strokeStyle = 'rgba(255,248,230,.28)'; g2.lineWidth = 2;
+    g2.setLineDash([2, 7]); g2.beginPath(); for (let i = 0; i <= 120; i++) { const p = guidePoint(i / 120, G0); i ? g2.lineTo(p.x, p.y) : g2.moveTo(p.x, p.y); } g2.stroke(); g2.setLineDash([]);
+    // temps numérotés : le prochain temps s'allume à l'approche
+    const cur = S.pattern === 1 ? 0 : Math.min(N - 1, Math.floor(ph * N));
+    G0.nodes.forEach((nd, i) => {
+      const prox = S.pattern === 1 ? Math.pow(1 - Math.min(ph, 1 - ph) * 2, 6) : (i === (cur + 1) % N ? Math.pow(ph * N - cur, 3) : 0);
+      const r = 10 + prox * 6;
+      g2.shadowBlur = 10 + prox * 14; g2.fillStyle = `rgba(255,246,225,${.55 + prox * .45})`; g2.beginPath(); g2.arc(nd.x, nd.y, r, 0, 7); g2.fill();
+      g2.shadowBlur = 0; g2.fillStyle = '#2a0a10'; g2.font = '700 12px Jost,sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText(nd.n, nd.x, nd.y + 1);
+    });
+    // repère calé sur la musique
+    const o = guidePoint(ph, G0); g2.shadowBlur = 16; g2.fillStyle = 'rgba(255,255,255,.85)'; g2.beginPath(); g2.arc(o.x, o.y, 6, 0, 7); g2.fill(); g2.shadowBlur = 0;
+  }
   // traînée de votre baguette
   for (let i = 1; i < S.trail.length; i++) {
     const a = S.trail[i - 1], b = S.trail[i], k = i / S.trail.length;
-    g2.strokeStyle = `rgba(255,250,235,${k * .9})`; g2.lineWidth = k * 7; g2.beginPath(); g2.moveTo(a.x, a.y); g2.lineTo(b.x, b.y); g2.stroke();
+    g2.strokeStyle = `rgba(255,250,235,${k * .75})`; g2.lineWidth = k * 4.5; g2.beginPath(); g2.moveTo(a.x, a.y); g2.lineTo(b.x, b.y); g2.stroke();
   }
-  const tr = 14 + S.flash * 22, tg = g2.createRadialGradient(S.bx, S.by, 1, S.bx, S.by, tr);
-  tg.addColorStop(0, '#fff'); tg.addColorStop(.4, 'rgba(255,240,200,.85)'); tg.addColorStop(1, 'rgba(255,240,200,0)');
+  const tr = 8 + S.flash * 16, tg = g2.createRadialGradient(S.bx, S.by, 1, S.bx, S.by, tr);
+  tg.addColorStop(0, '#fff'); tg.addColorStop(.4, 'rgba(255,240,200,.75)'); tg.addColorStop(1, 'rgba(255,240,200,0)');
   g2.fillStyle = tg; g2.beginPath(); g2.arc(S.bx, S.by, tr, 0, 7); g2.fill();
-  if (S.flash > .02) { g2.strokeStyle = `rgba(255,255,255,${S.flash})`; g2.lineWidth = 2; g2.beginPath(); g2.arc(S.ringX, S.ringY, 20 + (1 - S.flash) * 60, 0, 7); g2.stroke(); }
+  if (S.flash > .02) { g2.strokeStyle = `rgba(255,236,190,${S.flash * .9})`; g2.lineWidth = 1.5; g2.beginPath(); g2.arc(S.ringX, S.ringY, 14 + (1 - S.flash) * 46, 0, 7); g2.stroke(); }
   g2.restore();
   drawJudge(now);
-  // ictus par passage sur un temps (battue à 3 temps, au doigt/souris)
-  if (S.pattern === 3 && S.mode === 'touch') {
-    G0.nodes.forEach((n, i) => { if (Math.hypot(S.bx - n.x, S.by - n.y) < 46 && S.lastNode !== i) { S.lastNode = i; ictus(now); } });
+  // ictus par passage sur un temps (battue complète, au doigt/souris)
+  if (S.pattern !== 1 && S.mode === 'touch') {
+    G0.nodes.forEach((nd, i) => { if (Math.hypot(S.bx - nd.x, S.by - nd.y) < 44 && S.lastNode !== i) { S.lastNode = i; ictus(now); } });
   }
 }
 const pointers = new Map();
@@ -174,7 +175,7 @@ export async function startCamera() {
     stopCamera(); toast('MediaPipe Hands n’a pas pu se charger (connexion ou restrictions de la page).', 6000); return;
   }
   S.mode = 'camera'; $('cam').classList.add('on'); $('bCam').textContent = 'Arrêter la caméra';
-  toast('Caméra active : main droite = baguette · main gauche ouverte levée = solo · poing = Tutti.', 5500);
+  toast('Caméra active : main droite = baguette (tempo + ampleur) · main gauche ouverte = solo du pupitre visé, sa hauteur règle la nuance · poing = Tutti.', 7000);
 }
 export function stopCamera() {
   if (CAM.stream) CAM.stream.getTracks().forEach(t => t.stop());
@@ -234,6 +235,8 @@ export function cameraStep(nowMs) {
       if (z !== LH.zone) { LH.zone = z; LH.since = now; }
       LH.progress = SECTIONS[z] === S.section ? 1 : clamp((now - LH.since) / .3, 0, 1);
       LH.state = 'solo';
+      // main gauche ouverte : sa hauteur règle la nuance (haut = forte, bas = piano)
+      S.railDb = lerp(3, -18, clamp((left[9].y - .12) / .5, 0, 1)); S.railHold = now + .5;
       if (LH.progress >= 1 && S.section !== SECTIONS[z]) setSection(SECTIONS[z]);
       c2.fillStyle = 'rgba(127,209,140,.2)'; c2.fillRect(z * W / 4, 0, W / 4, H);
     } else LH.state = 'mid';

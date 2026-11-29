@@ -2,6 +2,8 @@
    CORE — état global partagé, constantes et petits utilitaires.
    Aucun import de Three.js ici : ce module est importé par tous les autres.
    ===================================================================== */
+import { pieceFromURL } from './pieces.js';
+
 export const $ = id => document.getElementById(id);
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -25,8 +27,9 @@ export const schance = p => R() < p;
 
 // Grille rythmique mesurée sur l'enregistrement : valse ♩=180, une mesure ≈ 0,998 s, 1er temps fort à 11,80 s.
 export const VALSE = { url: 'valse.mp3', bar: 0.99846, t0: 11.798 };
+export const PIECE = pieceFromURL();      // morceau choisi (?piece=valse | pointille)
 export const SECTIONS = ['violons', 'bois', 'cuivres', 'violoncelles'];
-export const SEC_NAME = { tutti: 'Tutti', violons: 'Violons', bois: 'Bois', cuivres: 'Cuivres', violoncelles: 'Violoncelles' };
+export const SEC_NAME = { tutti: 'Tutti', ...PIECE.sections };
 export const SEC_COLOR = { violons: 0xffb070, bois: 0x9be7a4, cuivres: 0xffd66a, violoncelles: 0xe0a0ff };
 
 const params = new URLSearchParams(location.search);
@@ -45,6 +48,7 @@ export const S = {
   hist: [], trail: [], lastNode: -1, flash: 0, ringX: 0, ringY: 0,
   sens: 1, ampScale: 1, smooth: .5, swap: false,
   musicClock: 0, idleClock: 0, started: false,
+  view: params.get('view') || 'chef', showGuide: true, showScore: true,
   quality: params.get('q') || (isMobile ? 'high' : 'high'),
   bands: { violons: 0, bois: 0, cuivres: 0, violoncelles: 0 },
   finishT: 0,
