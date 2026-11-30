@@ -189,6 +189,7 @@ addEventListener('keydown', e => {
   if ((e.key === 'j' || e.key === 'J') && S.started && S.role !== 'regie') { ictus(nowS()); e.stopPropagation(); }
   if (e.key === 'Escape') $('mModal').hidden = !$('mModal').hidden;
 }, true);
+if (URLQ.get('twoscreens') === '1' && $('mTwo')) $('mTwo').checked = true;   // régie deux écrans demandée par l'accueil en ligne
 if (bc) bridgeWindows(bc);
 if (DISPLAY === 'console') {          // second écran : la console seule, sans 3D ni son
   document.body.classList.add('m-console'); $('mModal').hidden = true;
