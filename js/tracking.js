@@ -256,7 +256,8 @@ function draw(hands, P, right, left, body) {
 /* Bandeau à l'écran (au-dessus des pupitres) : zone visée par la main gauche + nuance */
 export function drawCameraHUD(g, W, H) {
   if (S.mode !== 'camera') return;
-  const zs = ZONES(), bw = Math.min(560, W * .7), x0 = (W - bw) / 2, y0 = H - 112, zw = bw / 5;
+  const ui = document.getElementById('ui'), base = ui && !document.body.classList.contains('m-salle') ? ui.offsetHeight : 0;
+  const zs = ZONES(), bw = Math.min(560, W * .7), x0 = (W - bw) / 2, y0 = H - base - 54, zw = bw / 5;
   g.save(); g.font = '600 12px Jost,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   zs.forEach((z, i) => {
     const on = S.section === z, cur = T.zone === i && T.cursor != null;
