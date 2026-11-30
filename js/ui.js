@@ -9,21 +9,28 @@ import { A, initAudio, loadMix, loadStems, loadSynth, resetMusic, startPlaying, 
 import { setSection, startCamera, nuanceLabel } from './gestures.js';
 import { replaceSectionWithGlb, setConductorPage } from './musicians.js';
 import { VIEWS, cycleView } from './cameraRig.js';
+import { initSession, toggleConsole } from './session.js';
+import { keepAwake, NET } from './network.js';
 
 let hooks = { setQuality: () => { } };
 export const setUIHooks = h => { hooks = { ...hooks, ...h }; };
 const SC = { page: 0, follow: true, shown: -1 };
 
 export function begin(kind) {
-  initAudio();
+  initAudio(); keepAwake();
   if (A.ctx.state === 'suspended') A.ctx.resume();
+  if (S.role === 'regie' && kind !== 'restart') kind = 'listen';
   const el = A.els[0];                                     // déverrouillage audio (iOS)
   if (S.phase === 'finished' || kind === 'restart') { resetMusic(); S.phase = 'idle'; resetScore(); }
   if (el) { const p = el.play(); if (p) p.then(() => { if (S.phase !== 'playing') el.pause(); }).catch(() => { }); }
   $('modal').classList.add('hide');
   if (!S.started) { S.started = true; tuneUp(); }
   S.lastIctus = nowS();
-  if (kind === 'auto') { setAuto(true); setTimeout(startPlaying, 900); }
+  if (kind === 'listen') {   // ingénieur lumière : l'orchestre suit le chef distant
+    S.remote = true; S.auto = false; document.body.classList.add('role-regie'); setView('balcon'); toggleConsole(true);
+    toast(NET_HINT(), 6000);
+  }
+  else if (kind === 'auto') { setAuto(true); setTimeout(startPlaying, 900); }
   else { setAuto(false); toast(S.pattern === 1 ? `Un geste vers le bas puis un rebond = ${PIECE.oneUnit > 1 ? 'une mesure' : 'un temps'}. Le premier geste lance l’orchestre ; accélérez ou ralentissez, il vous suit.` : `Passez par les temps 1 à ${meter()} : le premier lance l’orchestre.`, 6000); }
   if (kind === 'cam') startCamera();
 }
@@ -37,9 +44,11 @@ function setView(v) {
   document.querySelectorAll('#segView button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $('sViewStart').value = v;
 }
-const switchPiece = id => { if (id === PIECE.id) return; const u = new URL(location.href); u.searchParams.set('piece', id); u.searchParams.set('view', S.view); u.searchParams.set('q', S.quality); location.href = u.toString(); };
+const NET_HINT = () => 'Régie lumière : projecteurs, couleurs, flash (F), blackout (X) et écran motorisé. La musique suit le chef d’orchestre dès qu’il bat la mesure.';
+const switchPiece = id => { if (id === PIECE.id) return; const u = new URL(location.href); u.searchParams.set('piece', id); u.searchParams.set('view', S.view); u.searchParams.set('q', S.quality); if (NET.code) { u.searchParams.set('room', NET.code); u.searchParams.set('role', S.role); u.searchParams.set('host', NET.host ? '1' : '0'); } location.href = u.toString(); };
 
 export function initUI() {
+  initSession(begin);
   // --- identité du morceau ---
   $('brandSub').textContent = `${PIECE.title.replace('…', '')} · ${PIECE.meter}/4`;
   document.title = 'Philharmonie de Noël — ' + PIECE.title;
@@ -65,7 +74,7 @@ export function initUI() {
 
   $('goTouch').onclick = () => begin(S.phase === 'finished' ? 'restart' : 'touch');
   $('goCam').onclick = () => begin(S.phase === 'finished' ? 'restart' : 'cam');
-  $('goAuto').onclick = () => begin(S.phase === 'finished' ? 'restart' : 'auto');
+  $('goAuto').onclick = () => begin(S.phase === 'finished' ? 'restart' : S.role === 'regie' ? 'listen' : 'auto');
   $('menuBtn').onclick = () => $('panel').classList.toggle('open');
   $('closePanel').onclick = () => $('panel').classList.remove('open');
   $('bCam').onclick = () => { initAudio(); startCamera(); };

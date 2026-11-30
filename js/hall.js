@@ -185,7 +185,7 @@ function buildParterre(scene) {
 }
 
 /* --- Noël : sapins multicouches, boules réfléchissantes, guirlandes, cadeaux --- */
-export function buildChristmas(scene) {
+export function buildChristmas(scene, opt = {}) {
   const lightG = new THREE.SphereGeometry(.04, 8, 6);
   const N = 220;
   FX.twinkle = new THREE.InstancedMesh(lightG, new THREE.MeshBasicMaterial({ color: 0xffffff }), N * 2);
@@ -197,10 +197,10 @@ export function buildChristmas(scene) {
   let li = 0, bi = 0, fi = 0;
   const decor = [];
   [-1, 1].forEach(side => {
-    const p = arcPos(11.4, side * 70), base = V(p.x, 0, p.z), H = 5.6;
-    decor.push(P(G.cyl, 0x3a1e0e, [base.x, .45, base.z], [0, 0, 0], [.16, .9, .16], 'wood'), P(G.cylT, 0x8a1418, [base.x, .16, base.z], [0, 0, 0], [.62, .32, .62], 'velvet'), P(new THREE.TorusGeometry(.6, .03, 8, 32), 0xffffff, [base.x, .3, base.z], [Math.PI / 2, 0, 0], [1, 1, 1], 'goldPlain'));
+    const p = opt.venue ? arcPos(10.6, side * 48) : arcPos(11.4, side * 70), base = V(p.x, opt.ground ? (opt.ground(p.x, p.z) ?? 0) : 0, p.z), H = 5.6;
+    decor.push(P(G.cyl, 0x3a1e0e, [base.x, base.y + .45, base.z], [0, 0, 0], [.16, .9, .16], 'wood'), P(G.cylT, 0x8a1418, [base.x, base.y + .16, base.z], [0, 0, 0], [.62, .32, .62], 'velvet'), P(new THREE.TorusGeometry(.6, .03, 8, 32), 0xffffff, [base.x, base.y + .3, base.z], [Math.PI / 2, 0, 0], [1, 1, 1], 'goldPlain'));
     // noyau sombre (profondeur entre les branches)
-    for (let k = 0; k < 6; k++) { const r = 1.6 - k * .27, y = .8 + k * .85; decor.push(P(new THREE.ConeGeometry(1, 1, 14), 0x0a2414, [base.x, y + .7, base.z], [0, k * .4, 0], [r * .78, 1.5, r * .78], 'needles')); }
+    for (let k = 0; k < 6; k++) { const r = 1.6 - k * .27, y = .8 + k * .85; decor.push(P(new THREE.ConeGeometry(1, 1, 14), 0x0a2414, [base.x, base.y + y + .7, base.z], [0, k * .4, 0], [r * .78, 1.5, r * .78], 'needles')); }
     // branches : étagées, inclinées vers le bas et vers l'extérieur
     for (let k = 0; k < 14; k++) {
       const t = k / 13, y = .95 + t * (H - .9), rr = 1.85 * (1 - t * .9) + .12, n = Math.round(10 + (1 - t) * 22);
@@ -208,39 +208,40 @@ export function buildChristmas(scene) {
         const a = i / n * Math.PI * 2 + k * .7 + srnd(-.1, .1), len = rr * srnd(.85, 1.1), droop = .55 + srnd(-.15, .15);
         const dir = V(Math.cos(a) * Math.cos(droop), -Math.sin(droop) * .55, Math.sin(a) * Math.cos(droop)).normalize();
         q.setFromUnitVectors(V(0, -1, 0), dir);
-        mm.compose(V(base.x, y + .15, base.z), q, V(.22 * (1 - t * .5), len, .09));
+        mm.compose(V(base.x, base.y + y + .15, base.z), q, V(.22 * (1 - t * .5), len, .09));
         fronds.setMatrixAt(fi, mm); fronds.setColorAt(fi, new THREE.Color().setHSL(.38 + srnd(-.03, .03), .55, .2 + srnd(0, .12))); fi++;
       }
     }
     // étoile
     const st = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + Math.PI / 2, r = i % 2 ? .14 : .34; const v = [Math.cos(a) * r, Math.sin(a) * r]; i ? st.lineTo(...v) : st.moveTo(...v); }
     const star = new THREE.Mesh(new THREE.ExtrudeGeometry(st, { depth: .07, bevelEnabled: true, bevelSize: .02, bevelThickness: .02 }), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 3.2, 1.2) }));
-    star.position.set(base.x, H + 1.1, base.z); star.rotation.y = p.rot; scene.add(star);
+    star.position.set(base.x, base.y + H + 1.1, base.z); star.rotation.y = p.rot; scene.add(star);
     scene.add(sprite(0xffd070, 2.2, star.position, 1));
     // guirlande lumineuse en spirale + ruban doré
     const ribbon = [];
     for (let i = 0; i < N; i++) {
       const t = i / N, y = .9 + t * (H - .5), r = (1.85 * (1 - t * .9)) + .1, a = t * Math.PI * 2 * 8;
-      mm.makeTranslation(base.x + Math.cos(a) * r, y, base.z + Math.sin(a) * r); FX.twinkle.setMatrixAt(li, mm);
+      mm.makeTranslation(base.x + Math.cos(a) * r, base.y + y, base.z + Math.sin(a) * r); FX.twinkle.setMatrixAt(li, mm);
       FX.twinkle.userData.base.push([spick([[3, 2.2, 1], [3, 2.6, 1.6], [2.6, .6, .5], [1.2, 2.4, 1.2], [3.2, 2.4, 1.1]]), srnd(0, 6.28), srnd(1.5, 4)]); li++;
     }
-    for (let i = 0; i <= 90; i++) { const t = i / 90, y = 1 + t * (H - 1.2), r = 1.9 * (1 - t * .9) + .14, a = t * Math.PI * 2 * 4 + 1.3; ribbon.push([base.x + Math.cos(a) * r, y - .2, base.z + Math.sin(a) * r]); }
+    for (let i = 0; i <= 90; i++) { const t = i / 90, y = 1 + t * (H - 1.2), r = 1.9 * (1 - t * .9) + .14, a = t * Math.PI * 2 * 4 + 1.3; ribbon.push([base.x + Math.cos(a) * r, base.y + y - .2, base.z + Math.sin(a) * r]); }
     decor.push(P(tube(ribbon, .025, 260, 5), 0xffffff, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'goldPlain'));
     for (let i = 0; i < 64; i++) {
       const t = srnd(0, .88), y = 1 + t * (H - 1), r = 1.8 * (1 - t * .9) + .1, a = srnd(0, 6.28), s = srnd(.75, 1.25);
-      mm.compose(V(base.x + Math.cos(a) * r, y, base.z + Math.sin(a) * r), q.identity(), V(s, s, s)); baubles.setMatrixAt(bi, mm);
+      mm.compose(V(base.x + Math.cos(a) * r, base.y + y, base.z + Math.sin(a) * r), q.identity(), V(s, s, s)); baubles.setMatrixAt(bi, mm);
       baubles.setColorAt(bi, new THREE.Color(spick([0xb3121b, 0xd9a441, 0xe8e8f0, 0x8a0e14, 0x1a4a8a, 0xd9a441]))); bi++;
     }
     // cadeaux au pied du sapin
     for (let i = 0; i < 4; i++) {
       const a = side * 70 * Math.PI / 180 + (i - 1.5) * .12, rr = 10.6 + (i % 2) * .5, x = C.x + rr * Math.sin(a), z = C.z - rr * Math.cos(a), s = srnd(.3, .5);
       const col = spick([0x8a1418, 0x0e3a24, 0x1a2a5a, 0xe8e0d0]);
-      decor.push(P(G.box, col, [x, s / 2 + (tierAt(rr)), z], [0, srnd(0, 3), 0], [s, s, s], 'satin'), P(G.box, 0xffffff, [x, s / 2 + tierAt(rr), z], [0, 0, 0], [s * 1.02, s * 1.02, s * .18], 'goldPlain'), P(G.box, 0xffffff, [x, s / 2 + tierAt(rr), z], [0, 0, 0], [s * .18, s * 1.02, s * 1.02], 'goldPlain'));
+      decor.push(P(G.box, col, [x, s / 2 + ((opt.venue ? base.y : tierAt(rr))), z], [0, srnd(0, 3), 0], [s, s, s], 'satin'), P(G.box, 0xffffff, [x, s / 2 + (opt.venue ? base.y : tierAt(rr)), z], [0, 0, 0], [s * 1.02, s * 1.02, s * .18], 'goldPlain'), P(G.box, 0xffffff, [x, s / 2 + (opt.venue ? base.y : tierAt(rr)), z], [0, 0, 0], [s * .18, s * 1.02, s * 1.02], 'goldPlain'));
     }
-    const tl = new THREE.PointLight(0xffb060, 9, 7, 2); tl.position.set(base.x, 2.6, base.z); scene.add(tl); FX.treeLights.push(tl);
+    const tl = new THREE.PointLight(0xffb060, 9, 7, 2); tl.position.set(base.x, base.y + 2.6, base.z); scene.add(tl); FX.treeLights.push(tl);
   });
   fronds.count = fi; baubles.count = bi;
   scene.add(FX.twinkle, fronds, baubles, build(decor));
+  if (opt.venue) { scene.add(FX.twinkle, fronds, baubles); const dg = build(decor); dg.position.y = 0; scene.add(dg); return; }
   // Guirlande de sapin sous le balcon, avec lumières et nœuds rouges
   const pts = []; for (let a = -96; a <= 96; a += 1) { const p = arcPos(12.55, a); const sag = Math.abs(Math.sin((a + 96) / 16 * Math.PI)) * .5; pts.push([p.x, 8.05 - sag, p.z]); }
   const garland = build([P(tube(pts, .13, 600, 7), 0x1a5a30, [0, 0, 0], [0, 0, 0], [1, 1, 1], 'needles')], { cast: false });

@@ -11,7 +11,10 @@ import { S, SECTIONS, SEC_COLOR, clamp, isMobile, rnd } from './core.js';
 import { glowTex } from './textures.js';
 import { musicians, C } from './musicians.js';
 
-export const L = { spots: {}, beams: {}, dusts: {}, key: null, chand: null, fill: null };
+export const L = { spots: {}, beams: {}, dusts: {}, key: null, chand: null, fill: null, rim: null, screen: null };
+// État de la régie lumière (DMX) — piloté localement ou par l'ingénieur lumière à distance
+export const DMX = { spots: { violons: true, bois: true, cuivres: true, violoncelles: true, chef: true }, color: '#ffe8c8', master: 1, beams: .6, flash: 0, strobe: false, blackout: false, screenDown: false, img: null, rev: 0 };
+const _wash = new THREE.Color(), _base = { fill: new THREE.Color(0xffe2b8), key: new THREE.Color(0xffe6c4) };
 
 export function buildEnvironment(renderer, scene) {
   const env = new THREE.Scene();
@@ -46,7 +49,8 @@ export function buildLights(scene) {
   const organ = new THREE.SpotLight(0xffb35a, 90, 30, .55, .7, 2);
   organ.position.set(0, 1.5, C.z - 6); organ.target.position.set(0, 7, C.z - 14); scene.add(organ, organ.target);
   // contre-jour chaud sur le chef (détache sa silhouette)
-  const rim = new THREE.SpotLight(0xffd8a8, 60, 16, .35, .8, 2); rim.position.set(C.x, 7, C.z - 6); rim.target.position.set(C.x, 1.3, C.z); scene.add(rim, rim.target);
+  const rim = L.rim = new THREE.SpotLight(0xffd8a8, 60, 16, .35, .8, 2); rim.position.set(C.x, 7, C.z - 6); rim.target.position.set(C.x, 1.3, C.z); scene.add(rim, rim.target);
+  buildScreen(scene);
 }
 
 // Faisceau volumétrique : cône additif, doux sur les bords (fresnel) et dans la longueur, bruit qui dérive
@@ -94,15 +98,51 @@ export function buildSectionSpots(scene) {
 
 export function updateLights(dt, now) {
   const playing = S.phase === 'playing' || S.phase === 'fermata';
+  // régie : master, flash (décroissance), stroboscope, blackout
+  DMX.flash = Math.max(0, DMX.flash - dt * 3.5);
+  const strobe = DMX.strobe ? (Math.floor(now * 12) % 2 ? 1 : .05) : 1;
+  const master = DMX.blackout ? 0 : DMX.master * strobe, boost = 1 + DMX.flash * 3;
+  _wash.set(DMX.color);
+  L.fill.color.copy(_base.fill).lerp(_wash, .55); L.fill.intensity = (.75 * master + .04) * (1 + DMX.flash);
+  L.key.color.copy(_base.key).lerp(_wash, .35); L.key.intensity = 1.9 * master * boost;
+  L.rim.intensity = (DMX.spots.chef ? 60 : 0) * master * boost;
   SECTIONS.forEach(sec => {
     const on = S.section === sec, tutti = S.section === 'tutti', sp = L.spots[sec];
-    const target = (on ? 700 : tutti ? (playing ? 260 + S.bands[sec] * 180 : 220) : 40) * (S.phase === 'finished' ? 1.5 : 1);
-    sp.intensity += (target - sp.intensity) * clamp(dt * 5, 0, 1);
-    const b = L.beams[sec].material.uniforms; b.uOpacity.value = clamp(sp.intensity / 620, 0, 1) * .16; b.uTime.value = now;
+    const target = (on ? 700 : tutti ? (playing ? 260 + S.bands[sec] * 180 : 220) : 40) * (S.phase === 'finished' ? 1.5 : 1) * (DMX.spots[sec] ? 1 : .08) * master * boost;
+    sp.intensity += (target - sp.intensity) * clamp(dt * (DMX.flash > .05 || DMX.strobe || DMX.blackout ? 30 : 5), 0, 1);
+    sp.color.copy(sp.userData.baseColor || (sp.userData.baseColor = sp.color.clone())).lerp(_wash, .5);
+    const b = L.beams[sec].material.uniforms; b.uOpacity.value = clamp(sp.intensity / 620, 0, 1) * .27 * DMX.beams; b.uTime.value = now; b.uColor.value.copy(sp.color);
     const d = L.dusts[sec], pa = d.geometry.attributes.position, base = d.userData.base;
     d.material.opacity = clamp(sp.intensity / 400, 0, .95) * (.75 + .25 * Math.sin(now * 3.1));
     for (let i = 0; i < base.length / 2; i++) { const q = base[i * 2], s = base[i * 2 + 1]; pa.setXYZ(i, q.x + Math.sin(now * .3 + s) * .25, q.y + Math.sin(now * .21 + s * 2) * .3, q.z + Math.cos(now * .27 + s) * .25); }
     pa.needsUpdate = true;
   });
-  L.chand.intensity = 45 + (S.db + 18) / 21 * 25;
+  L.chand.intensity = (45 + (S.db + 18) / 21 * 25) * master;
+  updateScreen(dt);
+}
+
+/* ---------- Écran motorisé (descend sur scène, affiche la photo envoyée par la régie) ---------- */
+function buildScreen(scene) {
+  const g = new THREE.Group(), W = 6.4, H = 3.6;
+  const mat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, emissiveIntensity: 0, roughness: .9, metalness: 0 });
+  const canvas = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(W + .2, .16, .16), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: .5, metalness: .6 }));
+  frame.position.y = H / 2 + .08;
+  const cables = [-1, 1].map(s => { const c = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, 1, 6), new THREE.MeshStandardMaterial({ color: 0x222222, metalness: .8, roughness: .3 })); c.position.x = s * (W / 2 - .2); return c; });
+  g.add(canvas, frame, ...cables);
+  g.position.set(C.x, 16, C.z - 9.5); g.userData = { y: 16, W, H, cables, mat };
+  g.visible = false; scene.add(g); L.screen = g;
+}
+let shownImg = null;
+function updateScreen(dt) {
+  const g = L.screen; if (!g) return;
+  const target = DMX.screenDown ? 5.2 : 16;
+  g.userData.y += (target - g.userData.y) * Math.min(1, dt * .9);
+  g.position.y = g.userData.y; g.visible = g.userData.y < 15.6;
+  g.userData.cables.forEach(c => { const l = Math.max(.1, 18 - g.position.y - g.userData.H / 2); c.scale.y = l; c.position.y = g.userData.H / 2 + l / 2; });
+  if (DMX.img !== shownImg) {
+    shownImg = DMX.img; const m = g.userData.mat;
+    if (shownImg) { new THREE.TextureLoader().load(shownImg, t => { t.colorSpace = THREE.SRGBColorSpace; m.map = t; m.emissiveMap = t; m.color.set(0xffffff); m.emissiveIntensity = .9; m.needsUpdate = true; }); }
+    else { m.map = null; m.emissiveMap = null; m.color.set(0x111111); m.emissiveIntensity = 0; m.needsUpdate = true; }
+  }
 }

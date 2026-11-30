@@ -127,6 +127,30 @@ select,input[type=file]{width:100%;font:15px Jost,sans-serif;color:var(--ivory);
 #score nav span{flex:1;text-align:center;font-size:12px;color:var(--muted)}
 #scoreFollow.on{border-color:var(--gold);color:#fff}
 @media (max-width:720px){.pieces{grid-template-columns:1fr}#score{width:46vw;top:auto;height:42vh}#viewBtn{min-height:44px;padding:0 10px}#viewName{display:none}}
+
+/* --- V5 : postes, salle à deux, console lumière --- */
+.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 10px}
+.roles button{padding:10px 8px;border-radius:12px;border:1px solid var(--line);background:rgba(255,230,190,.06);color:var(--ivory);cursor:pointer;text-align:center}
+.roles button b{display:block;font:600 14px/1.2 Jost,sans-serif}.roles small{font-size:11px;color:var(--muted)}
+.roles button.on{border-color:var(--gold);background:linear-gradient(180deg,rgba(241,198,107,.32),rgba(170,110,30,.25))}
+.netbox{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;align-items:center}
+.netbox input{flex:1 1 160px;font:600 16px 'Jost',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--ivory);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;padding:10px}
+.netbox small{flex-basis:100%;font-size:11px;color:var(--muted);text-align:left}
+#netStatus{padding:8px 12px;display:flex;align-items:center;gap:7px;font-size:12px;white-space:nowrap;pointer-events:auto}
+#netStatus span{width:9px;height:9px;border-radius:50%;display:inline-block}
+#regie{position:fixed;z-index:22;left:50%;transform:translateX(-50%);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 66px);width:min(980px,calc(100vw - 20px));padding:10px 12px;max-height:52vh;overflow:auto}
+#regie header{display:flex;align-items:center;gap:10px;margin-bottom:6px}#regie header b{font:700 17px 'Cormorant Garamond',serif;color:var(--gold)}#regie header span{flex:1;font-size:11px;color:var(--muted)}
+.dmxgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+#regie h4{font:600 11px Jost,sans-serif;color:var(--muted);margin:0 0 5px;letter-spacing:.04em;text-transform:uppercase}
+.dmxbtns{display:flex;flex-wrap:wrap;gap:5px}
+.dmxbtns button,.dmxbtns .btn{min-height:38px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:rgba(255,230,190,.07);color:var(--ivory);font:500 13px Jost,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.dmxbtns button[aria-pressed=true]{background:linear-gradient(180deg,rgba(241,198,107,.45),rgba(170,110,30,.35));border-color:var(--gold);color:#fff}
+.dmxbtns.sw span{width:12px;height:12px;border-radius:50%;box-shadow:0 0 6px currentColor}
+.dmxbtns .flash{background:linear-gradient(180deg,#ffe59a,#d9a548);color:#1d0b02;font-weight:700}
+.dmxbtns .black[aria-pressed=true]{background:#7d1219;border-color:#ff9aa0}
+.fad input{width:100%}
+body.role-regie #rail,body.role-regie #chips{display:none}
+[hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){#panel,#modal,#toast{transition:none}}
 </style>
 </head>
@@ -135,6 +159,7 @@ select,input[type=file]{width:100%;font:15px Jost,sans-serif;color:var(--ivory);
 <canvas id="guide"></canvas>
 
 <header id="top">
+  <div id="netStatus" class="glass" hidden></div>
   <div id="brand" class="glass"><b>Philharmonie de Noël</b><span id="brandSub">La Valse de Noël · 3/4</span></div>
   <div id="stats" class="glass">
     <div class="st"><small>Tempo</small><strong id="hTempo">♩ = 180</strong></div>
@@ -219,7 +244,9 @@ select,input[type=file]{width:100%;font:15px Jost,sans-serif;color:var(--ivory);
   <section class="pane" data-pane="aide">
     <h3>Diriger</h3>
     <p><b>Souris / doigt</b> : un mouvement vers le bas puis un rebond = un temps. L'ampleur du geste donne la nuance. Arrêtez-vous : point d'orgue.</p>
-    <p><b>Caméra (mains + bras)</b> : placez-vous à 1,5–2 m, buste et bras visibles. <b>Main droite</b> = battue : chaque point bas du geste est un temps, l'orchestre suit votre tempo. <b>Main gauche</b> = nuance : en bas (hanche) = piano, aux épaules = mezzo, au-dessus de la tête = forte. Index gauche pointé vers un pupitre = solo · poing gauche = Tutti. Bras gauche relâché le long du corps : la nuance ne bouge plus.</p>
+    <p><b>Caméra (mains + bras)</b> : placez-vous à 1,5–2 m, buste et bras visibles. <b>Main droite</b> = battue : chaque point bas du geste est un temps, l'orchestre suit votre tempo. <b>Main gauche, de bas en haut</b> = nuance (hanche = piano, épaules = mezzo, au-dessus de la tête = forte). <b>Main gauche, de gauche à droite</b> = choix du pupitre (5 zones, Tutti au centre ; tenez 0,5 s). <b>Poing gauche</b> = coupure : l'orchestre s'arrête, le temps suivant le relance. Bras gauche relâché le long du corps : rien ne change.</p>
+    <h3>À deux PC</h3>
+    <p>À l'accueil, un PC choisit <b>Chef d'orchestre</b>, l'autre <b>Ingénieur lumière</b>. L'un crée la salle (code MAES-1234), l'autre la rejoint. La régie entend l'orchestre suivre le chef et pilote poursuites, couleurs, flash, stroboscope, blackout et l'écran motorisé avec photo. En solo, la console lumière s'ouvre avec <b>L</b>.</p>
     <h3>Clavier</h3>
     <p><b>Entrée</b> ou <b>B</b> : battre un temps · <b>1 2 3 4</b> : solo · <b>0</b>/<b>Espace</b> : Tutti · <b>↑ ↓</b> : nuance · <b>V</b> : changer de vue · <b>P</b> : partition · <b>A</b> : pilote auto · <b>M</b> : réglages · <b>Échap</b> : fermer.</p>
   </section>
@@ -236,6 +263,16 @@ select,input[type=file]{width:100%;font:15px Jost,sans-serif;color:var(--ivory);
     <div class="kicker">Ce soir, à la Philharmonie</div>
     <h1 id="cardTitle">Prenez la baguette</h1>
     <p id="cardText">Choisissez votre morceau. L'orchestre suit votre tempo, l'ampleur du geste donne la nuance, la main gauche met un pupitre en avant. Arrêtez-vous : point d'orgue.</p>
+    <div class="roles" id="roles" role="group" aria-label="Poste">
+      <button data-role="solo" class="on"><b>Pupitre complet</b><small>un seul PC</small></button>
+      <button data-role="chef"><b>Chef d’orchestre</b><small>PC 1 · webcam</small></button>
+      <button data-role="regie"><b>Ingénieur lumière</b><small>PC 2 · régie DMX</small></button>
+    </div>
+    <div id="netBox" class="netbox" hidden>
+      <input id="roomCode" placeholder="Code de salle (ex. MAES-4281)" maxlength="9" autocomplete="off" spellcheck="false">
+      <button id="bCreate" class="btn">Créer la salle</button><button id="bJoin" class="btn">Rejoindre</button><button id="bCopy" class="btn" title="Copier le code">⧉</button>
+      <small>Un PC crée la salle, l’autre la rejoint avec le même code. Les deux voient et entendent le même concert.</small>
+    </div>
     <div id="pieces" class="pieces"></div>
     <div class="acts">
       <button id="goTouch" class="btn primary">Diriger à la souris ou au doigt</button>
@@ -250,6 +287,17 @@ select,input[type=file]{width:100%;font:15px Jost,sans-serif;color:var(--ivory);
   </div>
 </div>
 <div id="toast" class="glass"></div>
+
+<section id="regie" class="glass" hidden aria-label="Console lumière">
+  <header><b>Régie lumière · DMX</b><span>F flash · X blackout · L masquer</span><button id="dmxClose" class="btn" aria-label="Fermer">✕</button></header>
+  <div class="dmxgrid">
+    <div><h4>Poursuites</h4><div id="dmxSpots" class="dmxbtns"></div></div>
+    <div><h4>Couleur de la salle</h4><div id="dmxColors" class="dmxbtns sw"></div></div>
+    <div class="fad"><h4>Master</h4><input id="dmxMaster" type="range" min="0" max="1.4" step=".01" value="1"><h4>Faisceaux</h4><input id="dmxBeams" type="range" min="0" max="1.6" step=".01" value=".6"></div>
+    <div><h4>Effets</h4><div class="dmxbtns fx"><button id="dmxFlash" class="flash">Flash</button><button id="dmxStrobe" aria-pressed="false">Strobe</button><button id="dmxBlack" class="black" aria-pressed="false">Blackout</button></div></div>
+    <div><h4>Écran motorisé</h4><div class="dmxbtns"><button id="dmxScreen">▼ Descendre l’écran</button><label class="btn file">📷 Photo…<input id="dmxPhoto" type="file" accept="image/*" hidden></label></div></div>
+  </div>
+</section>
 
 <script type="importmap">
 { "imports": {

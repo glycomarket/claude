@@ -311,6 +311,7 @@ export function startPlaying() {
 
 export function ictus(now) {
   if (S.phase === 'finished' || !S.started) return;
+  if (S.cutT && nowS() - S.cutT < .7) return;        // repos après une coupure
   const gap = now - S.lastIctus, factor = ictusFactor(), nominal = barLen();
   // période réfractaire indexée sur le tempo réel : 35 % de la durée d'un geste
   const refractory = Math.max(.11, .35 * nominal / S.rate);
@@ -318,7 +319,7 @@ export function ictus(now) {
   // intervalle plausible : jusqu'à 3× le geste courant (au-delà, on repart de zéro)
   if (gap < Math.max(2.6, 3 * nominal / S.rate)) { S.intervals.push(gap); if (S.intervals.length > 3) S.intervals.shift(); }
   else S.intervals = [];
-  S.lastIctus = now; S.flash = 1; S.ringX = S.bx; S.ringY = S.by;
+  S.lastIctus = now; S.flash = 1; S.ringX = S.bx; S.ringY = S.by; S.beatN = (S.beatN || 0) + 1; emit('ictus');
   if (!S.auto && S.intervals.length >= 1) {
     // moyenne pondérée vers le dernier geste : réactif aux accelerando / ritardando
     const iv = S.intervals, w = iv.map((_, i) => i + 1), avg = iv.reduce((a, b, i) => a + b * w[i], 0) / w.reduce((a, b) => a + b, 0);
@@ -336,7 +337,7 @@ export function ictus(now) {
 
 export function tempoStep(dt, now) {
   let mul = 1;
-  if (S.phase === 'playing' && !S.auto) {
+  if (S.phase === 'playing' && !S.auto && !S.remote && !(S.mode === 'camera' && S.batLost)) {
     const lim = Math.max(1.6, 2.4 * barLen() / S.rate);
     if (now - S.lastIctus > lim) { S.phase = 'fermata'; S.fermataStart = now; }
   }
@@ -346,7 +347,7 @@ export function tempoStep(dt, now) {
     mul = 1 - .45 * k; fadeT = 1 - k;
     if (k >= 1) { aPause(); S.phase = 'paused'; }
   }
-  if (S.auto) S.targetRate = 1;
+  if (S.auto && !S.remote) S.targetRate = 1;
   S.corrT -= dt; if (S.corrT <= 0) S.corr = lerp(S.corr, 1, clamp(dt * 3, 0, 1));
   const goal = S.targetRate * S.corr * mul;
   S.rate += (goal - S.rate) * clamp(dt * 3.2, 0, 1);
@@ -365,6 +366,15 @@ export function tempoStep(dt, now) {
     if (Math.abs(fadeT - (tempoStep.lf ?? -1)) > .01) { A.fadeG.gain.setTargetAtTime(fadeT, t, .15); tempoStep.lf = fadeT; }
     if (Math.abs(S.db - (tempoStep.ld ?? 99)) > .25) { A.master.gain.setTargetAtTime(dbToGain(S.db), t, .08); tempoStep.ld = S.db; }
   }
+}
+
+// Coupure (cutoff) : l'orchestre s'arrête net (fondu de 0,2 s) ; le prochain temps le relance
+export function cutoff() {
+  if (!A.ctx || S.phase !== 'playing') return;
+  A.fadeG.gain.setTargetAtTime(0, A.ctx.currentTime, .06);
+  S.phase = 'paused'; S.intervals = []; tempoStep.lf = 0; S.cutT = nowS();
+  setTimeout(() => { if (S.phase === 'paused') aPause(); }, 260);
+  emit('cutoff');
 }
 
 function onEnded() {

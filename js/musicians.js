@@ -13,6 +13,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { asset } from './pieces.js';
+import { AV, attachAvatar, driveAvatar } from './avatars.js';
+import { VENUE, groundAt } from './venue.js';
 import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, dbToGain, smooth01, srnd, spick, schance, toast } from './core.js';
 import { A, musicBars } from './audio.js';
 import { P, G, merge, meshOf, build, lathe, transformParts, capsuleBetween } from './geometry.js';
@@ -22,6 +24,8 @@ import { sheetTexture, glowTex } from './textures.js';
 
 export const C = { x: 0, z: 6 };                         // centre de l'arc = pupitre du chef
 export const tierY = r => r < 5.0 ? 0 : r < 6.4 ? .3 : r < 7.8 ? .6 : r < 9.3 ? .9 : 1.2;
+// hauteur du sol : relief réel de la scène de la Philharmonie si chargée, sinon nos gradins
+export const floorY = (x, z, r) => (VENUE.ready ? (groundAt(x, z) ?? 0) : tierY(r));
 export const arcPos = (r, deg) => { const t = deg * Math.PI / 180; return { x: C.x + r * Math.sin(t), z: C.z - r * Math.cos(t), rot: -t }; };
 export const musicians = [], glbMixers = [], lowerMeshes = {};
 export let conductor = null;
@@ -283,6 +287,7 @@ const fingersGeo = (skin, curl, side) => cache['fi' + skin + curl + side] || (ca
 function lowerParts(standing, hip, female, dress) {
   const p = [], trou = 0x0e0e14;
   if (standing) {
+    if (AV.ready) return p;
     [-.1, .1].forEach(x => { p.push(P(G.cylT, female ? dress : trou, [x, hip / 2, 0], [0, 0, 0], [.072, hip, .072], female ? 'velvet' : 'cloth'), P(G.sph, 0x050505, [x, .045, .07], [0, 0, 0], [.05, .045, .12], 'patent')); });
     if (female) p.push(P(lathe([[.3, .008], [.26, hip * .5], [.2, hip], [0, hip]], 24), dress, [0, 0, 0], [0, 0, 0], [1, 1, .9], 'velvet'));
     return p;
@@ -292,13 +297,15 @@ function lowerParts(standing, hip, female, dress) {
   p.push(P(G.box, 0x2a140a, [0, seatH - .075, -.02], [0, 0, 0], [.5, .025, .47], 'wood'), P(G.box, 0x2a140a, [0, seatH + .45, -.255], [-.1, 0, 0], [.46, .04, .05], 'wood'));
   [[-.22, -.22], [.22, -.22], [-.22, .19], [.22, .19]].forEach(([x, z]) => p.push(P(G.cyl, 0x2a140a, [x, (seatH - .08) / 2, z], [0, 0, 0], [.018, seatH - .08, .018], 'wood')));
   for (const x of [-.22, .22]) p.push(P(G.cyl, 0x2a140a, [x, seatH + .2, -.25], [-.1, 0, 0], [.016, .48, .016], 'wood'));
+  if (AV.ready && !female) return p;      // avatars : seule la chaise est procédurale (+ robe longue)
   if (female) {
-    for (const x of [-.09, .09]) p.push(capsuleBetween([x, hip + .02, -.02], [x * 1.1, hip + .03, .36], .085, dress, 'velvet'));
+    if (!AV.ready) for (const x of [-.09, .09]) p.push(capsuleBetween([x, hip + .02, -.02], [x * 1.1, hip + .03, .36], .085, dress, 'velvet'));
+    else p.push(P(G.box, dress, [0, hip + .04, .16], [0, 0, 0], [.4, .14, .46], 'velvet'));
     const skirt = lathe([[.2, hip + .06], [.25, hip * .6], [.31, .05], [.33, .008]], 28), sp = skirt.attributes.position;
     for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i), a = Math.atan2(z, x), f = 1 + .06 * Math.sin(a * 11) * (1 - y / (hip + .06)); sp.setX(i, x * f); sp.setZ(i, z * f); }
     skirt.computeVertexNormals();
     p.push(P(skirt, dress, [0, 0, .3], [0, 0, 0], [1, 1, .85], 'velvet'));
-    [-.08, .08].forEach(x => p.push(P(G.sph, 0x050505, [x, .035, .55], [0, 0, 0], [.04, .035, .08], 'patent')));
+    if (!AV.ready) [-.08, .08].forEach(x => p.push(P(G.sph, 0x050505, [x, .035, .55], [0, 0, 0], [.04, .035, .08], 'patent')));
   } else [-.1, .1].forEach(x => {
     p.push(capsuleBetween([x, hip + .02, -.02], [x, hip + .01, .4], .07, trou, 'cloth'));
     p.push(capsuleBetween([x, hip, .4], [x, .1, .42], .058, trou, 'cloth'));
@@ -339,7 +346,7 @@ function handFrame(parent, pos, fingerDir, palmDir) {
 
 function addMusician(spec) {
   const { r, a, type, sec } = spec;
-  const p = arcPos(r, a), y = tierY(r);
+  const p = arcPos(r, a), y = floorY(p.x, p.z, r);
   const standing = ['timpani', 'glock', 'cymbals', 'snare'].includes(type);
   const hip = standing ? .92 : (type === 'bass' ? .74 : .5);
   const female = schance(.45), skin = spick(SKINS);
@@ -380,7 +387,7 @@ function addMusician(spec) {
   const ex = m.extra;
   if (type === 'violin' || type === 'viola') {
     const ig = instrumentGeo(type), mt = ig.meta;
-    const inst = new THREE.Group(); inst.position.set(.1, .5, .14); inst.rotation.set(.18, .62, -.55); torso.add(inst);
+    const inst = new THREE.Group(); inst.position.set(.1, AV.ready ? .55 : .5, AV.ready ? .12 : .14); inst.rotation.set(.18, .62, -.55); torso.add(inst);
     mesh(type, inst);
     // repère violon (après AXIS_Z) : x = -x_orig, y = hauteur (z_orig), z = longueur (y_orig)
     ex.bow = mesh('bow', inst, [-.12, mt.bowZ + .0165, mt.bowY], null, false); ex.bowBase = -.12; ex.bowRange = .19;
@@ -403,6 +410,7 @@ function addMusician(spec) {
   else if (type === 'euphonium') { const o = mesh('euphonium', torso, [.02, -.06, .22], [-.2, 0, .1]); ex.aL = anchor(o, [.1, .3, .04]); ex.aR = anchor(o, [-.07, .27, .1]); }
   else if (type === 'timpani' || type === 'glock' || type === 'snare') { ex.mL = mesh('mallet', L.wr, [0, -.04, .02], [-1.3, 0, 0], false); ex.mR = mesh('mallet', R.wr, [0, -.04, .02], [-1.3, 0, 0], false); }
   else if (type === 'cymbals') { ex.cL = mesh('cymbal', L.wr, [0, -.06, .02], [0, 0, -1.4]); ex.cR = mesh('cymbal', R.wr, [0, -.06, .02], [0, 0, 1.4]); }
+  if (AV.ready) attachAvatar(m, { female, standing, hip });
   musicians.push(m);
   return m;
 }
@@ -433,7 +441,7 @@ const POLE_L = new THREE.Vector3(1, -.7, -.6).normalize(), POLE_R = new THREE.Ve
 
 /* ---------- ACCESSOIRES : harpes, piano, timbales, percussions ---------- */
 function addProp(type, r, a) {
-  const p = arcPos(r, a), y = tierY(r);
+  const p = arcPos(r, a), y = floorY(p.x, p.z, r);
   const g = new THREE.Group(); g.position.set(p.x, y, p.z); g.rotation.y = p.rot; scene.add(g);
   const add = (parts, pos, rot) => { const o = build(parts); if (pos) o.position.set(...pos); if (rot) o.rotation.set(...rot); g.add(o); return o; };
   if (type === 'timpani') {
@@ -512,7 +520,8 @@ function buildSymphonic(row, L) {
   L.forEach(addMusician);
   addProp('harp', 7.1, -74); addMusician({ r: 6.75, a: -77, type: 'harp', sec: 'autres' });
   addProp('harp', 7.1, -63); addMusician({ r: 6.75, a: -66, type: 'harp', sec: 'autres' });
-  addProp('piano', 8.4, -84); addMusician({ r: 8.4, a: -79, type: 'piano', sec: 'autres' });
+  if (VENUE.ready) { addProp('piano', 7.8, -72); addMusician({ r: 7.8, a: -67, type: 'piano', sec: 'autres' }); }
+  else { addProp('piano', 8.4, -84); addMusician({ r: 8.4, a: -79, type: 'piano', sec: 'autres' }); }
   addProp('glock', 10.0, -38); addMusician({ r: 9.6, a: -38, type: 'glock', sec: 'autres' });
   addProp('timpani', 10.0, 6); addMusician({ r: 9.6, a: 6, type: 'timpani', sec: 'autres' });
   addProp('timpani', 10.0, 40); addMusician({ r: 9.6, a: 40, type: 'timpani', sec: 'autres' });
@@ -567,7 +576,9 @@ export function buildConductor() {
   const idx = []; for (let i = 0; i < TN - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } tg.setIndex(idx);
   const trail = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   trail.frustumCulled = false; trail.userData.noAO = true; scene.add(trail);
-  conductor = { g, body, torso, head, L, R, tip, trail, pts: [], TN, score, page: 0 };
+  baton.userData.keep = true; grip.userData.keep = true;
+  conductor = { g, body, torso, head, L, R, tip, trail, pts: [], TN, score, page: 0, tm: torso.children[0], extra: {}, type: 'conductor' };
+  if (AV.ready) { attachAvatar(conductor, { female: false, standing: true, hip: .95, key: AV.templates.some(t => t.key === 'm3') ? 'm3' : undefined }); body.children[0].visible = false; }
 }
 
 /* ---------- ANIMATION ---------- */
@@ -638,6 +649,7 @@ export function animateOrchestra(dt, now, camera) {
     }
   }
   glbMixers.forEach(x => x.mixer.update(dt * (playing ? S.rate : .2)));
+  if (AV.ready) for (const m of musicians) { if (!m.av || !m.fb.visible) continue; m.g.updateMatrixWorld(true); driveAvatar(m, now, m.energy); }
   if (conductor) {
     const nx = (S.bx / S.w) * 2 - 1, ny = (S.by / S.h) * 2 - 1;
     setArm(conductor.R, [-1.0 + ny * .75, 0, -(.25 + nx * .55), -.55 - (1 - Math.abs(nx)) * .2]);
@@ -647,6 +659,7 @@ export function animateOrchestra(dt, now, camera) {
     conductor.L.wr.rotation.x = secIdx < 0 ? .3 : -.9;
     conductor.torso.rotation.y = -nx * .12 + (secIdx < 0 ? 0 : -lx * .08);
     conductor.head.rotation.y = secIdx < 0 ? -nx * .1 : -lx * .35;
+    if (conductor.av && conductor.body.visible) { conductor.g.updateMatrixWorld(true); driveAvatar(conductor, now, 1); }
     conductor.tip.material.opacity = .7 + S.flash * .3;
     conductor.tip.scale.setScalar(.12 + S.flash * .18);
     // ruban lumineux : face à la caméra

@@ -13,12 +13,14 @@ import { buildOrchestra, buildConductor, animateOrchestra, pickMusician, musicia
 import { buildEnvironment, buildLights, buildSectionSpots, updateLights } from './lighting.js';
 import { setQuality, renderFrame, resizePost } from './postprocessing.js';
 import { updateCamera, skipIntro } from './cameraRig.js';
+import { loadVenue, groundAt, VENUE } from './venue.js';
+import { loadAvatars } from './avatars.js';
 import { processResults, TRACK } from './tracking.js';
 import { initUI, updateHUD, setUIHooks, begin } from './ui.js';
 
 let renderer, scene, camera;
 
-function init() {
+async function init() {
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: URLQ.has('inspect') });
   renderer.setSize(S.w, S.h);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -34,8 +36,15 @@ function init() {
   initMaterials();
   buildEnvironment(renderer, scene);
   buildLights(scene);
-  buildHall(scene);
-  buildChristmas(scene);
+  // salle de la Philharmonie Luxembourg + avatars réalistes (repli : salle dorée et musiciens procéduraux)
+  $('load').textContent = 'Chargement de la Philharmonie Luxembourg et des musiciens…';
+  const [venueOk] = await Promise.all([
+    URLQ.get('hall') === 'or' ? false : loadVenue(scene, C).then(() => true).catch(e => { console.warn('Salle Luxembourg indisponible', e); return false; }),
+    URLQ.get('avatars') === '0' ? false : loadAvatars().catch(e => { console.warn('Avatars indisponibles', e); return false; })
+  ]);
+  if (venueOk) { scene.background = new THREE.Color(0x07080b); scene.fog = new THREE.FogExp2(0x0b0b0e, .0045); }
+  else buildHall(scene);
+  buildChristmas(scene, venueOk ? { venue: true, ground: groundAt } : {});
   buildOrchestra(scene);
   buildConductor();
   buildSectionSpots(scene);
@@ -85,12 +94,11 @@ function frame(ms) {
 
 initUI();
 buildScore();
-try {
-  init();
-  $('load').textContent = 'Salle prête · ' + musicians.length + ' musiciens en place.';
+init().then(() => {
+  $('load').textContent = (VENUE.ready ? 'Philharmonie Luxembourg' : 'Salle') + ' prête · ' + musicians.length + ' musiciens en place.';
   requestAnimationFrame(frame);
   window.__ready = true;
-} catch (err) { console.error(err); $('load').textContent = 'Erreur de rendu 3D : ' + err.message; }
+}).catch(err => { console.error(err); $('load').textContent = 'Erreur de rendu 3D : ' + err.message; });
 
 // Accès de débogage / inspection visuelle (Playwright)
 window.__S = S;

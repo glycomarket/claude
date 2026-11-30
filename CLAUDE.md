@@ -29,6 +29,10 @@ mesure (doigt, souris, clavier ou webcam MediaPipe), l'orchestre suit tempo, nua
 | `js/cameraRig.js` | Vues : chef (1re personne), derrière le chef, balcon, cinéma ; travelling amorti en solo |
 | `js/ui.js` | Accueil (choix du morceau/vue/qualité), réglages à onglets, HUD, partition synchronisée, clavier, bilan |
 | `js/pieces.js` | Répertoire : enregistrement, grille de temps, mesure, pupitres, effectif, partition |
+| `js/venue.js` | Salle du Grand Auditorium (Philharmonie Luxembourg, `assets/hall/luxembourg.glb`), relief de scène `groundAt(x, z)`, fusion par matériau |
+| `js/avatars.js` | Avatars riggés (`assets/avatars/*.glb`) pilotés par le rig procédural : colonne, tête, IK des bras sur la vraie longueur, poignets, doigts, jambes assises |
+| `js/network.js` | PeerJS : code de salle MAES-XXXX, reconnexion, latence, compression photo 640×360, Wake Lock |
+| `js/session.js` | Rôles (pupitre complet / chef / ingénieur lumière), synchro de la musique côté régie, console DMX |
 
 Le moteur audio, la détection webcam et la logique de jeu (ictus, point d'orgue, solo exclusif)
 ne doivent pas changer de comportement lors d'un travail graphique.

@@ -105,6 +105,7 @@ export function drawGuide(now) {
   if (S.flash > .02) { g2.strokeStyle = `rgba(255,236,190,${S.flash * .9})`; g2.lineWidth = 1.5; g2.beginPath(); g2.arc(S.ringX, S.ringY, 14 + (1 - S.flash) * 46, 0, 7); g2.stroke(); }
   g2.restore();
   drawJudge(now);
+  drawCameraHUD(g2, S.w, S.h);
   // ictus par passage sur un temps (battue complète, au doigt/souris)
   if (S.pattern !== 1 && S.mode === 'touch') {
     G0.nodes.forEach((nd, i) => { if (Math.hypot(S.bx - nd.x, S.by - nd.y) < 44 && S.lastNode !== i) { S.lastNode = i; ictus(now); } });
@@ -153,8 +154,10 @@ rail.addEventListener('pointercancel', () => railDrag = false);
    ===================================================================== */
 // Webcam : suivi des mains ET des bras → js/tracking.js
 export { startCamera, stopCamera } from './tracking.js';
-import { onCameraSection } from './tracking.js';
+import { onCameraSection, onCameraCutoff, drawCameraHUD } from './tracking.js';
+import { cutoff } from './audio.js';
 onCameraSection(sec => setSection(sec));
+onCameraCutoff(() => cutoff());
 
 // Retour de précision : étiquette flottante au point d'ictus + série (« combo »)
 const JCOL = { Parfait: '#fff3c4', Juste: '#bff0cf', Presque: '#f3d9a8', 'En avance': '#ffb4a8', 'En retard': '#ffb4a8' };

@@ -23,7 +23,7 @@ const T = {
   // détecteur d'ictus
   y: 0, vy: 0, tPrev: 0, down: false, topY: 0, botY: 0, botT: 0, lastIctus: 0, lastIv: .6, range: .3, ys: [],
   // main gauche
-  dyn: null, lstate: 'aucune', pointSec: null, pointSince: 0, fistSince: 0
+  dyn: null, lstate: 'aucune', fistSince: 0, cutDone: false, cursor: null, zone: null, zoneSince: 0, zoneProgress: 0
 };
 export const TRACK = T;
 
@@ -40,7 +40,7 @@ class OneEuro {
     this.x += OneEuro.a(cut, dt) * (x - this.x); return this.x;
   }
 }
-const fbx = new OneEuro(1.8, 1.2), fby = new OneEuro(1.8, 1.2), fdyn = new OneEuro(.8, .3);
+const fbx = new OneEuro(1.8, 1.2), fby = new OneEuro(1.8, 1.2), fdyn = new OneEuro(.8, .3), fcur = new OneEuro(1, .5);
 
 export async function startCamera() {
   if (S.mode === 'camera') { stopCamera(); return; }
@@ -66,7 +66,7 @@ export async function startCamera() {
   }
   S.mode = 'camera'; T.running = true; $('cam').classList.add('on'); $('bCam').textContent = 'Arrêter la caméra';
   fbx.reset(); fby.reset(); fdyn.reset();
-  toast('Caméra active — reculez à 1,5-2 m, buste et bras visibles. Main DROITE : battez la mesure. Main GAUCHE : en bas = piano, en haut = forte · index pointé = solo · poing = Tutti.', 8000);
+  toast('Caméra active — reculez à 1,5-2 m, buste et bras visibles. Main DROITE : battez la mesure. Main GAUCHE : de bas en haut = nuance, de gauche à droite = pupitre (Tutti au centre), poing = coupure.', 9000);
   loop();
 }
 export function stopCamera() {
@@ -143,24 +143,31 @@ export function processResults(hr, pr, nowMs) {
     S.railDb = lerp(-18, 3, T.dyn); S.railHold = t + .5;
   } else { T.dyn = null; fdyn.reset(); }
 
-  /* --- MAIN GAUCHE : index pointé = solo, poing = Tutti --- */
+  /* --- MAIN GAUCHE : de gauche à droite = choix du pupitre, poing fermé = coupure --- */
   T.lstate = left ? handShape(left) : (h !== null ? 'bras' : 'aucune');
   if (left && T.lstate === 'poing') {
     if (!T.fistSince) T.fistSince = t;
-    if (t - T.fistSince > .25 && S.section !== 'tutti') emitSection('tutti');
-    T.pointSec = null;
-  } else {
-    T.fistSince = 0;
-    if (left && T.lstate === 'index') {
-      const x = 1 - left[8].x, dx = -(left[8].x - left[5].x);                  // position + direction (miroir)
-      const z = clamp(Math.floor(clamp(x + dx * 2.5, 0, .999) * 4), 0, 3), sec = SECTIONS[z];
-      if (sec !== T.pointSec) { T.pointSec = sec; T.pointSince = t; }
-      if (t - T.pointSince > .35 && S.section !== sec) emitSection(sec);
-    } else T.pointSec = null;
-  }
+    if (t - T.fistSince > .22 && !T.cutDone) { T.cutDone = true; cutoffCb && cutoffCb(); }
+  } else { T.fistSince = 0; T.cutDone = false; }
+  if (h !== null && T.lstate !== 'poing') {
+    let c;
+    if (body && vis(LW)) c = ((body.cx - LW.x) / body.sw + 2.4) / 3.2;        // bras tendu à gauche = 0 … main passée à droite du buste = 1
+    else c = (1 - left[9].x - .5) * 1.4 + .5;
+    T.cursor = fcur.f(clamp(c, 0, 1), t);
+    let z = clamp(Math.floor(T.cursor * 5), 0, 4);
+    if (T.zone != null && T.cursor > T.zone / 5 - .035 && T.cursor < (T.zone + 1) / 5 + .035) z = T.zone;   // hystérésis
+    if (z !== T.zone) { T.zone = z; T.zoneSince = t; }
+    const sec = ZONES()[z];
+    T.zoneProgress = sec === S.section ? 1 : clamp((t - T.zoneSince) / .45, 0, 1);
+    if (T.zoneProgress >= 1 && S.section !== sec) emitSection(sec);
+  } else { T.cursor = null; T.zoneProgress = 0; }
+  S.batLost = !T.bat;
   T.pose0 = P; if (T.video) draw(hr.landmarks || [], P, right, left, body);
 }
-let sectionCb = null;
+let sectionCb = null, cutoffCb = null;
+export const onCameraCutoff = fn => { cutoffCb = fn; };
+// cinq zones de gauche à droite : deux pupitres, Tutti au centre, deux pupitres
+export const ZONES = () => [SECTIONS[0], SECTIONS[1], 'tutti', SECTIONS[2], SECTIONS[3]];
 export const onCameraSection = fn => { sectionCb = fn; };
 const emitSection = s => sectionCb && sectionCb(s);
 
@@ -211,8 +218,30 @@ function draw(hands, P, right, left, body) {
   c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(6, 18, 8, H - 36);
   if (T.dyn !== null) { const hh = (H - 36) * T.dyn; const g = c.createLinearGradient(0, H - 18, 0, 18); g.addColorStop(0, '#8fb8ff'); g.addColorStop(.5, '#f1c66b'); g.addColorStop(1, '#ff5a4a'); c.fillStyle = g; c.fillRect(6, H - 18 - hh, 8, hh); }
   c.font = '600 11px Jost,sans-serif'; c.fillStyle = '#fff';
-  const lbl = { poing: 'poing : Tutti', index: 'index : solo ' + (T.pointSec ? SEC_NAME[T.pointSec] : ''), ouverte: 'main ouverte', mi: 'main gauche', bras: 'bras gauche', aucune: 'main gauche absente' }[T.lstate];
+  // bandeau des 5 zones (main gauche)
+  const zs = ZONES(); c.font = '600 9px Jost,sans-serif'; c.textAlign = 'center';
+  zs.forEach((z, i) => { const x0 = 18 + i * (W - 24) / 5, w = (W - 24) / 5 - 2, on = S.section === z, cur = T.zone === i && T.cursor != null; c.fillStyle = on ? 'rgba(127,209,140,.55)' : cur ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.35)'; c.fillRect(x0, 4, w, 16); if (cur && !on) { c.fillStyle = 'rgba(127,209,140,.7)'; c.fillRect(x0, 18, w * T.zoneProgress, 2); } c.fillStyle = '#fff'; c.fillText((SEC_NAME[z] || z).slice(0, 9), x0 + w / 2, 15); });
+  if (T.cursor != null) { c.fillStyle = '#7fd18c'; c.beginPath(); c.arc(18 + T.cursor * (W - 24), 24, 4, 0, 7); c.fill(); }
+  c.textAlign = 'left'; c.font = '600 11px Jost,sans-serif';
+  const lbl = { poing: 'poing : COUPURE', ouverte: 'nuance + pupitre', mi: 'nuance + pupitre', index: 'nuance + pupitre', bras: 'bras gauche', aucune: 'main gauche absente' }[T.lstate];
   c.fillText('G : ' + lbl, 20, H - 8);
   c.textAlign = 'right'; c.fillText('D : ' + (T.bat ? 'battue (' + T.bat.src + ')' : 'main droite absente'), W - 6, H - 8); c.textAlign = 'left';
-  if (!body && T.pose) { c.fillStyle = 'rgba(255,200,120,.9)'; c.fillText('Reculez : buste et bras dans le cadre', 20, 14); }
+  if (!body && T.pose) { c.fillStyle = 'rgba(255,200,120,.9)'; c.fillText('Reculez : buste et bras dans le cadre', 20, 40); }
+}
+
+/* Bandeau à l'écran (au-dessus des pupitres) : zone visée par la main gauche + nuance */
+export function drawCameraHUD(g, W, H) {
+  if (S.mode !== 'camera') return;
+  const zs = ZONES(), bw = Math.min(560, W * .7), x0 = (W - bw) / 2, y0 = H - 112, zw = bw / 5;
+  g.save(); g.font = '600 12px Jost,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  zs.forEach((z, i) => {
+    const on = S.section === z, cur = T.zone === i && T.cursor != null;
+    g.fillStyle = on ? 'rgba(63,163,106,.75)' : cur ? 'rgba(255,240,210,.22)' : 'rgba(20,6,10,.55)';
+    g.beginPath(); g.roundRect(x0 + i * zw + 2, y0, zw - 4, 26, 8); g.fill();
+    if (cur && !on) { g.fillStyle = 'rgba(127,209,140,.9)'; g.fillRect(x0 + i * zw + 8, y0 + 22, (zw - 16) * T.zoneProgress, 3); }
+    g.fillStyle = '#fbf1de'; g.fillText(z === 'tutti' ? 'Tutti' : SEC_NAME[z], x0 + i * zw + zw / 2, y0 + 13);
+  });
+  if (T.cursor != null) { g.fillStyle = '#7fd18c'; g.shadowColor = '#7fd18c'; g.shadowBlur = 10; g.beginPath(); g.arc(x0 + T.cursor * bw, y0 - 8, 6, 0, 7); g.fill(); g.shadowBlur = 0; }
+  if (T.lstate === 'poing') { g.fillStyle = '#ffb4a8'; g.font = "italic 700 22px 'Cormorant Garamond',serif"; g.fillText('Coupure', W / 2, y0 - 28); }
+  g.restore();
 }
