@@ -67,26 +67,32 @@ export function loadMix(url, meta) {
   const el = makeEl(url); hookEl(el, null);
   A.mode = 'media'; A.isStems = false; A.meta = meta || null;
   el.addEventListener('ended', onEnded);
-  el.addEventListener('canplaythrough', () => { A.ready = true; $('load').textContent = 'Orchestre prêt.'; }, { once: true });
+  el.addEventListener('canplaythrough', () => { A.ready = true; { const l = $(window.__loadId || 'load'); if (l) l.textContent = 'Orchestre prêt.'; } }, { once: true });
   el.addEventListener('error', () => toast("Le fichier audio n'a pas pu être lu."));
   resetMusic(); applySection(true);
 }
-export function loadStems(files) {
+// Pistes séparées : autant de fichiers que l'on veut (un par instrument), rangés par pupitre
+// d'après leur nom (règles propres au morceau, puis règles génériques). Elles gardent la
+// grille de temps du morceau : le solo d'un pupitre devient 100 % pur.
+export function sectionForName(name) {
+  const n = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  for (const [sec, re] of Object.entries(PIECE.stemMap || {})) if (re.test(n)) return sec;
+  if (/cello|violoncel|contreb|double.?bass|timbal|timpan|perc|glock|cymb|caisse|tambour|cloche|bell/.test(n)) return 'violoncelles';
+  if (/violin|violon|viola|alto|string|corde/.test(n)) return 'violons';
+  if (/bois|wood|flut|flute|clar|haut|oboe|basson|bassoon|picc/.test(n)) return 'bois';
+  if (/cuivre|brass|trump|tromp|\bcor\b|horn|trombon|tuba|euph/.test(n)) return 'cuivres';
+  return null;
+}
+export function loadStems(files, sameGrid = true) {
   teardown();
-  const guess = n => { n = n.toLowerCase();
-    if (/cello|violoncel|basse|bass|contreb/.test(n)) return 'violoncelles';
-    if (/violin|violon|viola|alto|string|corde/.test(n)) return 'violons';
-    if (/bois|wood|flut|fl[uû]te|clar|haut|oboe|basson/.test(n)) return 'bois';
-    if (/cuivre|brass|trump|tromp|cor|horn|trombon|tuba/.test(n)) return 'cuivres';
-    return null; };
-  const used = new Set();
-  files.forEach((f, i) => {
-    let s = guess(f.name); if (!s || used.has(s)) s = SECTIONS.find(x => !used.has(x)) || SECTIONS[i % 4];
-    used.add(s); hookEl(makeEl(URL.createObjectURL(f)), s);
-  });
+  const list = [...files].map((f, i) => ({ name: f.name, url: f.url || URL.createObjectURL(f), sec: f.sec || sectionForName(f.name) || SECTIONS[i % 4] }));
+  list.forEach(f => hookEl(makeEl(f.url), f.sec));
   A.els[0].addEventListener('ended', onEnded);
-  A.mode = 'stems'; A.isStems = true; A.meta = null; resetMusic(); applySection(true);
-  toast('Stems chargés : ' + A.secs.map(s => SEC_NAME[s]).join(', '));
+  A.els[0].addEventListener('canplaythrough', () => { A.ready = true; }, { once: true });
+  A.mode = 'stems'; A.isStems = true; A.meta = sameGrid ? PIECE : null; resetMusic(); applySection(true);
+  const count = {}; list.forEach(f => count[f.sec] = (count[f.sec] || 0) + 1);
+  toast(list.length + ' pistes chargées — ' + Object.entries(count).map(([s, n]) => SEC_NAME[s] + ' ×' + n).join(' · '));
+  return list;
 }
 export function loadSynth() {
   teardown();
@@ -316,23 +322,36 @@ export function ictus(now) {
   // période réfractaire indexée sur le tempo réel : 35 % de la durée d'un geste
   const refractory = Math.max(.11, .35 * nominal / S.rate);
   if (gap < refractory) return;
-  // intervalle plausible : jusqu'à 3× le geste courant (au-delà, on repart de zéro)
-  if (gap < Math.max(2.6, 3 * nominal / S.rate)) { S.intervals.push(gap); if (S.intervals.length > 3) S.intervals.shift(); }
-  else S.intervals = [];
+  const plausible = gap < Math.max(2.6, 3 * nominal / Math.max(.35, S.rate));
+  if (plausible) { S.intervals.push(gap); if (S.intervals.length > 4) S.intervals.shift(); } else S.intervals = [];
   S.lastIctus = now; S.flash = 1; S.ringX = S.bx; S.ringY = S.by; S.beatN = (S.beatN || 0) + 1; emit('ictus');
-  if (!S.auto && S.intervals.length >= 1) {
-    // moyenne pondérée vers le dernier geste : réactif aux accelerando / ritardando
-    const iv = S.intervals, w = iv.map((_, i) => i + 1), avg = iv.reduce((a, b, i) => a + b * w[i], 0) / w.reduce((a, b) => a + b, 0);
-    if (iv.length >= 2 || S.phase === 'playing') S.targetRate = clamp(nominal / avg, RATE_MIN, RATE_MAX);
+  const playing = S.phase === 'playing';
+  // DÉPART RÉALISTE : le premier geste est la levée (préparation) ; l'orchestre attaque au geste
+  // suivant, au tempo que cette levée a donné (comme un vrai orchestre).
+  if (!playing && !S.auto && !S.remote) {
+    if (!plausible || S.intervals.length < 1) { S.prep = now; emit('prep'); return; }
+    S.targetRate = S.rate = clamp(nominal / gap, RATE_MIN, RATE_MAX);
+    S.corr = 1; startPlaying(); return;
   }
-  if (!S.auto && A.meta && S.phase === 'playing') {
+  if (!S.auto && S.intervals.length >= 1 && playing) {
+    // médiane des derniers intervalles (un geste isolé raté n'affole pas l'orchestre)…
+    const iv = [...S.intervals].sort((x, y) => x - y), med = iv[iv.length >> 1];
+    const last = S.intervals[S.intervals.length - 1], prev = S.intervals[S.intervals.length - 2];
+    // … mais deux gestes consécutifs dans le même sens = vrai accelerando / ritardando
+    const trend = prev && Math.abs(last - prev) / prev < .15 && Math.abs(last - med) / med > .12;
+    const est = trend ? (last + prev) / 2 : med;
+    // inertie d'un orchestre réel : au plus −18 % / +22 % de tempo par geste
+    const want = clamp(nominal / est, RATE_MIN, RATE_MAX);
+    S.targetRate = clamp(want, S.targetRate * .82, S.targetRate * 1.22);
+  }
+  if (!S.auto && A.meta && playing) {
     // l'ictus peut être daté dans le passé (point bas réel du geste) : on recule la phase d'autant
     const lag = Math.max(0, nowS() - now) * S.rate / nominal;
     const ph = (((musicPhase() * factor - lag) % 1) + 1) % 1, err = ph > .5 ? ph - 1 : ph;
-    S.corr = clamp(1 - err * .4, .85, 1.15); S.corrT = .7;
+    S.corr = clamp(1 - err * .35, .88, 1.12); S.corrT = .6;
     judge(err);
   }
-  if (S.phase !== 'playing') startPlaying();
+  if (!playing) startPlaying();
 }
 
 export function tempoStep(dt, now) {

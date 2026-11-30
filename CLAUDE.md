@@ -1,5 +1,15 @@
 # Philharmonie de Noël — règles du projet
 
+## FICHIER PRINCIPAL (depuis la V7)
+- `index.html` est **généré** : maquette `src/Philharmonie_Luxembourg_3D.html` (fournie par l'utilisateur,
+  rendu à ne pas modifier) + couche `maestro/*.js` + musiques embarquées. Construire avec
+  `node tools/build-maestro.mjs` (esbuild). Ne jamais éditer `index.html` à la main.
+- Seul point d'accroche dans la maquette : `return{update:nt,S:r,` → `window.__ep={beat:$,sections:s,…}`
+  (horloge des temps `$.bpm/$.beat0/$.live`, console DMX `r`). La maquette expose aussi `__dmx`, `__goTo`, `__render`.
+- La couche Maestro réutilise `js/core.js`, `js/pieces.js`, `js/audio.js`, `js/tracking.js`, `js/network.js`.
+- Pistes séparées : déposer les MP3 dans `music/<id>/stems/` (noms d'instruments) puis reconstruire.
+- L'ancien moteur complet (salle procédurale, avatars pilotés) reste disponible : `legacy.html`.
+
 Jeu de direction d'orchestre en Three.js (r160, modules ES via import map) : l'utilisateur bat la
 mesure (doigt, souris, clavier ou webcam MediaPipe), l'orchestre suit tempo, nuance et pupitre solo.
 

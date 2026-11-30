@@ -1,0 +1,159 @@
+/* =====================================================================
+   MAESTRO — couche de direction d'orchestre greffée sur la maquette
+   « Philharmonie Luxembourg 3D » (fichier principal, inchangé dans son rendu).
+   - Musique : enregistrement ou pistes séparées, grille de temps réelle du morceau.
+   - Direction : webcam (mains + bras, js/tracking.js), souris (zone de battue)
+     ou clavier (J). Main droite = tempo ; main gauche : bas→haut = nuance,
+     gauche→droite = pupitre ; poing = coupure.
+   - Pilote la maquette : horloge des temps ($.bpm/$.beat0/$.live → musiciens et
+     chef animés), poursuites sur le pupitre en solo, vue « Chef ».
+   - À deux PC (PeerJS) : chef ↔ ingénieur lumière ; la console DMX de la maquette
+     (BroadcastChannel « philharmonie-dmx ») est relayée telle quelle sur le réseau.
+   ===================================================================== */
+import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, nowS, toast, on, URLQ } from '../js/core.js';
+import { PIECES, asset } from '../js/pieces.js';
+import { A, initAudio, loadMix, loadStems, startPlaying, aPause, ictus, tempoStep, beatIndex, currentBPM, resetMusic, resetScore, applySection, buildScore, musicPhase, meter, barLen } from '../js/audio.js';
+import { startCamera, TRACK, onCameraSection, onCameraCutoff, drawCameraHUD, processResults } from '../js/tracking.js';
+import { cutoff } from '../js/audio.js';
+import { NET, hostRoom, joinRoom, send, onNet, keepAwake, compressPhoto } from '../js/network.js';
+import { buildUI, $ } from './ui.js';
+
+window.__toastId = 'mToast'; window.__loadId = 'mLoadMsg';
+const EP = () => window.__ep;                        // moteur de la maquette (exposé par le build)
+// pupitres du jeu → poursuites de la maquette (cordes, bois, cuivres, timbales, chef)
+const SPOT = PIECE.layout === 'brass'
+  ? { violons: 'cuivres', bois: 'cuivres', cuivres: 'cuivres', violoncelles: 'timbales' }
+  : { violons: 'cordes', bois: 'bois', cuivres: 'cuivres', violoncelles: 'timbales' };
+
+S.role = URLQ.get('role') || 'solo';
+let ui;
+
+/* ---------- démarrage ---------- */
+function begin(kind) {
+  initAudio(); keepAwake();
+  // pistes séparées fournies avec le jeu (music/<id>/stems/) : solo 100 % pur
+  const st = (window.__STEMS || {})[PIECE.id]; if (st && st.length && A.mode !== 'stems') loadStems(st.map(f => ({ name: f.split('/').pop(), url: asset(f) })));
+  if (A.ctx.state === 'suspended') A.ctx.resume();
+  A.els.forEach(e => { const p = e.play(); if (p) p.then(() => { if (S.phase !== 'playing') e.pause(); }).catch(() => { }); });
+  if (S.phase === 'finished') { resetMusic(); resetScore(); }
+  S.started = true; S.lastIctus = nowS(); S.auto = kind === 'auto'; S.remote = S.role === 'regie';
+  $('mModal').hidden = true;
+  goView(S.role === 'regie' ? 'balcon' : 'chef');
+  const con = document.getElementById('console'); if (con) con.classList.toggle('closed', S.role !== 'regie');
+  if (kind === 'auto') { S.targetRate = 1; setTimeout(startPlaying, 700); toast('Pilote automatique : l’orchestre joue au tempo écrit.'); }
+  else if (kind === 'cam') { S.mode = 'camera'; startCamera(); }
+  else if (kind === 'mouse') { $('mPad').hidden = false; toast('Battez dans la zone dorée (ou touche J) : un premier geste de levée, l’orchestre attaque au suivant.', 6500); }
+  else if (S.role === 'regie') toast('Régie lumière : la musique suit le chef d’orchestre. Votre console est en bas de l’écran.', 6000);
+}
+function goView(v) { const b = document.querySelector(`[data-view="${v}"]`); if (b) b.click(); }
+
+/* ---------- zone de battue à la souris / au doigt ---------- */
+const MP = { t: 0, y: 0, vy: 0, down: false, top: 0, bot: 0, botT: 0 };
+function padSample(y, t) {
+  if (!MP.t || t - MP.t > .4) { MP.t = t; MP.y = y; MP.vy = 0; MP.down = false; MP.top = y; return; }
+  const dt = t - MP.t; if (dt < .004) return; MP.t = t;
+  MP.vy += ((y - MP.y) / dt - MP.vy) * (1 - Math.exp(-dt * 28)); MP.y = y;
+  S.hist.push({ t, x: 0, y }); while (S.hist.length && t - S.hist[0].t > 1.4) S.hist.shift();
+  const on = .55 / S.sens, off = .25;
+  if (!MP.down) { MP.top = Math.min(MP.top, y); if (MP.vy > on) { MP.down = true; MP.bot = y; MP.botT = t; } if (MP.vy < -off) MP.top = y; }
+  else { if (y >= MP.bot) { MP.bot = y; MP.botT = t; } if (MP.vy < -off) { MP.down = false; if (MP.bot - MP.top > .05 / S.sens) ictus(MP.botT); MP.top = y; } }
+}
+
+/* ---------- boucle : moteur de tempo → maquette ---------- */
+let last = performance.now();
+function frame(ms) {
+  requestAnimationFrame(frame);
+  const now = ms / 1000, dt = Math.min(.05, (ms - last) / 1000); last = ms;
+  if (!S.started) return;
+  tempoStep(dt, now);
+  // nuance : main gauche / curseur (railDb) sinon ampleur du geste de la souris
+  if (S.mode !== 'camera' && S.hist.length > 2 && S.phase === 'playing' && !S.auto) { let y0 = 9, y1 = -9; for (const p of S.hist) { y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); } S.dbTarget = lerp(-18, 3, clamp((y1 - y0 - .05) / .55, 0, 1)); }
+  const tgt = now < S.railHold ? S.railDb : S.dbTarget; S.db += (tgt - S.db) * clamp(dt * 1.6, 0, 1);
+  S.flash = Math.max(0, S.flash - dt * 2.8);
+  driveHall(ms);
+  ui.draw(now);
+}
+function driveHall(ms) {
+  const ep = EP(); if (!ep) return;
+  const B = beatIndex(S.phase === 'idle' ? S.idleClock : S.musicClock) - (PIECE.downbeat || 0);
+  const playing = S.phase === 'playing' || S.phase === 'fermata';
+  const bpm = clamp(currentBPM() || 60, 40, 200);
+  // horloge des temps de la maquette calée sur la vraie musique : bras du chef et des musiciens au tempo
+  ep.beat.live = playing; ep.beat.bpm = bpm; ep.beat.beat0 = ms - B * 6e4 / bpm;
+  if (ms - (driveHall.t || 0) > 200) { driveHall.t = ms; const el = document.getElementById('bpm'); if (el) el.textContent = Math.round(bpm); const lv = document.getElementById('live'); if (lv) lv.setAttribute('aria-pressed', playing); }
+  // en solo (un seul PC) : la poursuite suit le pupitre choisi, la salle suit la nuance
+  if (S.role === 'solo' && ep.S && ep.S.sec) {
+    const sel = S.section !== 'tutti' ? SPOT[S.section] : null;
+    for (const id of Object.keys(ep.S.sec)) { if (id === 'chef') continue; const want = !sel ? (id === 'timbales' ? .5 : .75) : id === sel ? 1 : .18; const s = ep.S.sec[id]; s.on = true; s.lvl += (want - s.lvl) * .08; }
+  }
+}
+
+/* ---------- pupitre (main gauche, boutons, clavier) ---------- */
+export function setSection(sec) {
+  if (S.section === sec) return;
+  S.section = sec; applySection();
+  ui && ui.syncSection();
+  broadcast(true);
+}
+onCameraSection(setSection);
+onCameraCutoff(() => { cutoff(); broadcast(true); });
+
+/* ---------- réseau : chef ↔ régie, et relais de la console DMX de la maquette ---------- */
+let lastSent = 0;
+function broadcast(force) {
+  if (S.role !== 'chef' || !NET.conn) return;
+  const t = performance.now(); if (!force && t - lastSent < 45) return; lastSent = t;
+  send({ t: 'm', clk: S.musicClock, rate: S.rate, ph: S.phase, sec: S.section, db: S.db, piece: PIECE.id, stems: A.mode === 'stems' });
+}
+setInterval(() => broadcast(false), 50);
+on('ictus', () => { if (S.role === 'chef') send({ t: 'beat' }); });
+onNet('m', m => {
+  if (S.role !== 'regie') return;
+  if (m.piece !== PIECE.id) return reloadWith({ piece: m.piece });
+  S.remote = true; S.auto = false; S.targetRate = m.rate;
+  if (m.ph === 'playing' && S.phase !== 'playing' && S.started) startPlaying();
+  if ((m.ph === 'paused' || m.ph === 'idle') && S.phase === 'playing') { aPause(); S.phase = 'paused'; if (A.fadeG) A.fadeG.gain.setTargetAtTime(0, A.ctx.currentTime, .08); }
+  const target = m.clk + (m.ph === 'playing' ? (NET.rtt || 40) / 2000 * m.rate : 0), diff = target - S.musicClock;
+  if (Math.abs(diff) > .25) { A.els.forEach(e => { try { e.currentTime = Math.max(0, target); } catch (_) { } }); S.musicClock = target; }
+  else { S.corr = clamp(1 + diff * .6, .92, 1.08); S.corrT = .3; }
+  if (m.sec !== S.section) { S.section = m.sec; applySection(true); ui.syncSection(); }
+  S.railDb = m.db; S.railHold = nowS() + .5;
+});
+onNet('beat', () => { S.flash = 1; });
+onNet('hello', m => { if (S.role === 'regie' && m.piece && m.piece !== PIECE.id) reloadWith({ piece: m.piece }); });
+function reloadWith(p) {
+  const u = new URL(location.href); for (const k in p) u.searchParams.set(k, p[k]);
+  if (NET.code) { u.searchParams.set('room', NET.code); u.searchParams.set('role', S.role); u.searchParams.set('host', NET.host ? '1' : '0'); }
+  toast('Changement de morceau…'); setTimeout(() => location.href = u.toString(), 500);
+}
+// Console DMX de la maquette : relais BroadcastChannel ⇄ réseau (états, flash, photo de l'écran)
+let bc = null, lastIn = 0;
+try { bc = new BroadcastChannel('philharmonie-dmx'); } catch (_) { }
+if (bc) bc.onmessage = async ev => {
+  const m = ev.data || {}; if (!NET.conn || !['state', 'flash', 'photo', 'nophoto'].includes(m.t)) return;
+  if (performance.now() - lastIn < 250 && m.t === 'state') return;           // pas d'écho
+  try {
+    if (m.t === 'photo') { const data = await compressPhoto(m.blob); send({ t: 'dmxbc', m: { t: 'photo', data } }); }
+    else send({ t: 'dmxbc', m });
+  } catch (e) { console.warn('relais DMX', e); }
+};
+onNet('dmxbc', async ({ m }) => {
+  if (!bc) return; lastIn = performance.now();
+  try {
+    if (m.t === 'photo') { const blob = await (await fetch(m.data)).blob(); bc.postMessage({ t: 'photo', blob }); }
+    else bc.postMessage(m);
+  } catch (e) { console.warn('relais DMX', e); }
+});
+onNet('open', () => { if (S.role === 'regie') bc && bc.postMessage({ t: 'hello', id: 'maestro' }); broadcast(true); });
+
+/* ---------- démarrage de la couche ---------- */
+buildScore();
+ui = buildUI({ begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES });
+if (URLQ.get('room') && S.role !== 'solo') (URLQ.get('host') === '1' ? hostRoom : joinRoom)(S.role, URLQ.get('room')).catch(() => { });
+addEventListener('keydown', e => {
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
+  if ((e.key === 'j' || e.key === 'J') && S.started && S.role !== 'regie') { ictus(nowS()); e.stopPropagation(); }
+  if (e.key === 'Escape') $('mModal').hidden = !$('mModal').hidden;
+}, true);
+requestAnimationFrame(frame);
+window.__maestro = { S, ictus, setSection, TRACK, begin, processResults };

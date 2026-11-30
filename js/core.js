@@ -63,6 +63,6 @@ export const on = (ev, fn) => (listeners[ev] = listeners[ev] || []).push(fn);
 export const emit = (ev, ...a) => (listeners[ev] || []).forEach(fn => fn(...a));
 
 export function toast(msg, ms = 4200) {
-  const t = $('toast'); t.textContent = msg; t.classList.add('on');
+  const t = $(window.__toastId || 'toast'); if (!t) return; t.textContent = msg; t.classList.add('on');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), ms);
 }

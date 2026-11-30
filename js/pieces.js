@@ -24,6 +24,8 @@ export const PIECES = {
     url: 'music/pointille/pointille.mp3', meter: 4, oneUnit: 1,  // un geste par temps
     beats: POINTILLE_BEATS, downbeat: 2, synth: false, layout: 'brass',   // intro en 2/4 (14 temps) puis 4/4
     sections: { violons: 'Trompettes', bois: 'Cors', cuivres: 'Trombones', violoncelles: 'Tuba & percus.' },
+    // pistes séparées → pupitres (noms de fichiers des instruments de la partition)
+    stemMap: { violoncelles: /tuba|timbal|timpan|glock|tubular|cloche|caisse|snare|cymb|perc/, bois: /\bcor\b|cors|horn|\bcor[ _-]?en|cor ?\d/, cuivres: /trombon|euph|baryton/, violons: /tromp|trump|cornet|picc/ },
     colors: { violons: '#ffd35c', bois: '#f2a65a', cuivres: '#e8b552', violoncelles: '#d98cff' },
     iso: { violons: [700, 6000], bois: [300, 1500], cuivres: [150, 900], violoncelles: [30, 260] },
     parts: [[0, 'Partie 1 — la rencontre'], [109.6, 'Partie 2 — les pointillés'], [203, 'Partie 3 — le nouveau point']],
