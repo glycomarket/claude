@@ -9,6 +9,8 @@ import { S, PIECE, SECTIONS, SEC_NAME, nowS, toast, on } from '../js/core.js';
 import { currentBPM } from '../js/audio.js';
 import { drawCameraHUD, TRACK } from '../js/tracking.js';
 import { NET } from '../js/network.js';
+import HERO from './hero.jpg';
+import { meter } from '../js/audio.js';
 
 export const $ = id => document.getElementById(id);
 const nuance = db => db < -14 ? 'pp' : db < -9.5 ? 'p' : db < -5 ? 'mp' : db < -1.5 ? 'mf' : db < 1.5 ? 'f' : 'ff';
@@ -65,6 +67,23 @@ const CSS = `
 .mLegend div{text-align:center;padding:12px 8px;border-top:1px solid var(--m-line)}.mLegend b{display:block;font:600 10px Inter,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--m-gold);margin-bottom:4px}.mLegend span{font:italic 500 17px 'Cormorant Garamond',serif;color:#e6d8c3}
 .mStatus{font:400 12px Inter,sans-serif;color:var(--m-mute);text-align:center}
 [hidden]{display:none!important}
+.mHero{position:relative;margin:0 auto clamp(16px,3vh,28px);height:clamp(150px,26vh,270px);border-radius:18px;overflow:hidden;border:1px solid var(--m-line);box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.mHero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 58%;transform:scale(1.04);animation:mKen 28s ease-in-out infinite alternate}
+.mHero::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,4,6,.05) 30%,rgba(6,4,6,.82)),radial-gradient(ellipse at 50% 120%,transparent 40%,rgba(0,0,0,.45))}
+.mHero .cap{position:absolute;z-index:1;left:22px;right:22px;bottom:14px;display:flex;justify-content:space-between;align-items:flex-end;gap:10px;font:600 10.5px Inter,sans-serif;letter-spacing:.24em;text-transform:uppercase;color:#e6d8c3}
+.mHero .cap b{font:italic 500 clamp(18px,2.3vw,26px) 'Cormorant Garamond',serif;letter-spacing:.01em;text-transform:none;color:#fff7e6}
+@keyframes mKen{from{transform:scale(1.04) translate(0,0)}to{transform:scale(1.12) translate(-1.5%,-2%)}}
+.mSegLbl{display:flex;justify-content:space-between;align-items:baseline;margin:16px 2px 0;font:600 10.5px Inter,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--m-gold)}.mSegLbl span{font:400 11.5px Inter,sans-serif;letter-spacing:0;text-transform:none;color:var(--m-mute)}
+.mSeg button small{display:block;font:400 11px Inter,sans-serif;color:var(--m-mute);margin-top:1px}.mSeg button{padding:6px 4px}
+#mHud .clk{cursor:pointer;pointer-events:auto}#mHud .clk:hover b{color:var(--m-gold)}
+#mEnd{position:fixed;inset:0;z-index:65;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(40,24,14,.35),rgba(4,3,5,.85));color:var(--m-ink);font-family:Inter,sans-serif;animation:mFade .8s ease}
+#mEnd .card{max-width:min(640px,92vw);padding:34px 34px 28px;text-align:center}
+#mEnd h2{font:500 clamp(54px,8vw,92px)/1 'Cormorant Garamond',serif;margin:0;background:linear-gradient(180deg,#fff7e6,#e9c77b 60%,#b8893a);-webkit-background-clip:text;background-clip:text;color:transparent}
+#mEnd p{font:italic 500 20px 'Cormorant Garamond',serif;color:#e6d8c3;margin:6px 0 20px}
+#mEnd .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:22px}#mEnd .stats div{padding:10px 4px;border-top:1px solid var(--m-line)}#mEnd .stats small{display:block;font:600 9.5px Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--m-mute)}#mEnd .stats b{font:500 20px 'JetBrains Mono',monospace}
+#mEnd .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+@keyframes mFade{from{opacity:0}to{opacity:1}}
+@media (max-width:600px){#mEnd .stats{grid-template-columns:1fr 1fr}}
 /* ---------- régie sur deux écrans ---------- */
 body.m-salle #ui,body.m-salle #mChips,body.m-salle #mPad{display:none!important}body.m-salle #view{bottom:0!important}body.m-salle .head{opacity:.0}
 body.m-console #view,body.m-console .head,body.m-console #mDock,body.m-console #mChips,body.m-console #mGuide,body.m-console #cam{display:none!important}
@@ -91,7 +110,7 @@ export function buildUI(api) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const box = document.createElement('div');
   box.innerHTML = `
-  <div id="mDock"><div id="mHud" class="mg"><div><small>Tempo</small><b id="mTempo">♩ —</b></div><div><small>Nuance</small><i id="mDyn">mf</i></div><div><small>Pupitre</small><b id="mSec">Tutti</b></div><div><small>Orchestre</small><b id="mState">en attente</b></div><div><small>Précision</small><b id="mAcc">—</b></div></div>
+  <div id="mDock"><div id="mHud" class="mg"><div><small>Tempo</small><b id="mTempo">♩ —</b></div><div class="clk" id="mBeatHud" title="Changer de battue (T)"><small>Battue</small><b id="mBeatLbl">temps</b></div><div><small>Nuance</small><i id="mDyn">mf</i></div><div><small>Pupitre</small><b id="mSec">Tutti</b></div><div><small>Orchestre</small><b id="mState">en attente</b></div><div><small>Précision</small><b id="mAcc">—</b></div></div>
     <div id="netStatus" hidden></div><button id="mOpen" title="Programme (Échap)">Programme</button></div>
   <div id="mChips" class="mg"></div>
   <canvas id="mGuide"></canvas>
@@ -99,13 +118,16 @@ export function buildUI(api) {
   <div id="cam" class="mg"><canvas id="camCanvas" width="400" height="300"></canvas></div><button id="bCam" hidden></button>
   <div id="mToast" class="mg"></div>
   <div id="mModal"><div id="mPage">
+    <figure class="mHero"><img src="${HERO}" alt="L’orchestre sur la scène du Grand Auditorium"><figcaption class="cap"><span>Grand Auditorium · ce soir</span><b>${PIECE.title}</b></figcaption></figure>
     <header class="mHead"><div class="over">Philharmonie Luxembourg · Grand Auditorium · Saison 2026/27</div><h1>Maestro</h1><p>Ce soir, l’orchestre est entre vos mains.</p></header>
     <div class="mCols">
       <section><div class="mRule">Programme du soir</div><div class="mProg" id="mPieces"></div>
         <div class="mBox" id="mStemsBox"><label><span style="flex:1">Pistes séparées par instrument <small style="display:block;color:var(--m-mute)" id="mStemsInfo">Chargez un MP3 par instrument : chaque pupitre devient isolable à 100 %.</small></span><span class="mBtn" style="display:inline-flex;align-items:center">Choisir…</span><input id="mStems" type="file" accept="audio/*" multiple hidden></label></div>
       </section>
       <section><div class="mRule">Votre rôle</div><div class="mRoles" id="mRoles"></div>
-        <div id="mDirBox"><div class="mSeg" id="mMode"><button data-mode="cam" class="on">Caméra · deux mains</button><button data-mode="mouse">Souris &amp; clavier</button></div></div>
+        <div id="mDirBox"><div class="mSeg" id="mMode"><button data-dm="cam" class="on">Caméra · deux mains</button><button data-dm="mouse">Souris &amp; clavier</button></div>
+          <div class="mSegLbl">Battue <span>touche T pendant le concert</span></div>
+          <div class="mSeg" id="mBeat"><button data-bm="temps">Par temps<small>un geste = un temps</small></button><button data-bm="mesure">À la mesure<small>un geste = une mesure (${meter()} temps)</small></button></div></div>
         <div class="mBox" id="mNet" hidden><div class="mNetRow"><input id="roomCode" placeholder="MAES-4281" maxlength="9" autocomplete="off" spellcheck="false"><button class="mBtn" id="mCreate">Créer la salle</button><button class="mBtn" id="mJoin">Rejoindre</button><button class="mBtn" id="mCopy" title="Copier le code">⧉</button></div>
           <p class="mNote">L’un crée la salle, l’autre la rejoint avec le même code. Le chef dirige ; la régie entend l’orchestre le suivre et éclaire la scène. Chacun voit l’autre en direct.</p></div>
         <div class="mBox" id="mTwoBox" hidden><label><input type="checkbox" id="mTwo"> <span><b style="font-weight:600">Régie sur deux écrans</b><small style="display:block;color:var(--m-mute)">La console lumière s’ouvre sur le second écran (HDMI), la salle vue depuis la régie reste sur celui-ci.</small></span></label></div>
@@ -114,6 +136,7 @@ export function buildUI(api) {
     <div class="mGo"><button class="mCTA" id="mGo">Lever la baguette</button><div class="mStatus" id="mLoadMsg">Choisissez une œuvre et votre rôle.</div></div>
     <div class="mLegend"><div><b>Main droite</b><span>donne le tempo</span></div><div><b>Main gauche · hauteur</b><span>règle la nuance</span></div><div><b>Main gauche · côté</b><span>choisit le pupitre</span></div><div><b>Poing fermé</b><span>coupe l’orchestre</span></div></div>
   </div></div>
+  <div id="mEnd" hidden><div class="card mg"><h2>Bravo !</h2><p>La salle se lève — l’orchestre salue son chef.</p><div class="stats"><div><small>Précision</small><b id="eAcc">—</b></div><div><small>Meilleure série</small><b id="eCombo">—</b></div><div><small>Tempo</small><b id="eTempo">—</b></div><div><small>Nuances</small><b id="eDyn">—</b></div></div><div class="row"><button class="mCTA" id="eAgain" style="min-width:220px">Rejouer</button><button class="mBtn" id="eProg">Programme</button></div></div></div>
   <div id="mConsoleBar"><b>Régie lumière</b><span id="mConsoleInfo">Console reliée à la salle — chaque réglage s’affiche aussitôt sur l’autre écran.</span><button class="mBtn" id="mFull">⛶ Plein écran</button></div>`;
   document.body.appendChild(box);
   const ui = document.getElementById('ui'); if (ui) ui.prepend($('mConsoleBar'));
@@ -135,7 +158,7 @@ export function buildUI(api) {
   };
   document.querySelectorAll('#mRoles .mTicket').forEach(b => b.onclick = () => setRole(b.dataset.role));
   setRole(['solo', 'chef', 'regie', 'listen'].includes(S.role) ? S.role : 'solo');
-  document.querySelectorAll('#mMode button').forEach(b => b.onclick = () => { mode = b.dataset.mode; document.querySelectorAll('#mMode button').forEach(x => x.classList.toggle('on', x === b)); });
+  document.querySelectorAll('#mMode button').forEach(b => b.onclick = () => { mode = b.dataset.dm; document.querySelectorAll('#mMode button').forEach(x => x.classList.toggle('on', x === b)); });
   // ---------- salle à deux ----------
   const copy = c => c && Promise.resolve().then(() => navigator.clipboard.writeText(c)).then(() => toast('Code ' + c + ' copié — transmettez-le à l’autre poste.')).catch(() => toast('Code de salle : ' + c));
   $('roomCode').value = new URLSearchParams(location.search).get('room') || '';
@@ -151,10 +174,14 @@ export function buildUI(api) {
     api.begin(mode);
   };
   $('mOpen').onclick = () => { $('mModal').hidden = false; };
+  document.querySelectorAll('#mBeat button').forEach(b => b.onclick = () => api.toggleBeatMode(b.dataset.bm));
+  $('mBeatHud').onclick = () => api.toggleBeatMode();
+  $('eAgain').onclick = () => api.replay();
+  $('eProg').onclick = () => { $('mEnd').hidden = true; $('mModal').hidden = false; };
   $('mFull').onclick = () => { try { document.documentElement.requestFullscreen(); } catch (_) { } };
   // ---------- pupitres ----------
-  $('mChips').innerHTML = `<button data-sec="tutti" class="on">Tutti</button>` + SECTIONS.map(s => `<button data-sec="${s}">${SEC_NAME[s]}</button>`).join('');
-  document.querySelectorAll('#mChips button').forEach(b => b.onclick = () => api.setSection(b.dataset.sec));
+  $('mChips').innerHTML = `<button data-msec="tutti" class="on">Tutti</button>` + SECTIONS.map(s => `<button data-msec="${s}">${SEC_NAME[s]}</button>`).join('');
+  document.querySelectorAll('#mChips button').forEach(b => b.onclick = () => api.setSection(b.dataset.msec));
   // ---------- zone de battue (souris / doigt) ----------
   const pad = $('mPad');
   pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); api.padSample(e.clientY / innerHeight, nowS()); S.bx = e.clientX; S.by = e.clientY; });
@@ -163,13 +190,33 @@ export function buildUI(api) {
 
   let hudT = 0;
   return {
-    syncSection() { document.querySelectorAll('#mChips button').forEach(b => b.classList.toggle('on', b.dataset.sec === S.section)); },
+    syncBeatMode() {
+      const m = S.beatMode || 'temps';
+      document.querySelectorAll('#mBeat button').forEach(b => b.classList.toggle('on', b.dataset.bm === m));
+      $('mBeatLbl').textContent = m === 'mesure' ? 'mesure' : 'temps';
+    },
+    showEnd() {
+      if (S.auto) { $('mEnd').querySelector('p').textContent = 'La salle applaudit l’orchestre.'; }
+      $('eAcc').textContent = S.scored ? Math.round(S.accSum / S.scored * 100) + ' %' : '—';
+      $('eCombo').textContent = S.bestCombo ? S.bestCombo + (S.beatMode === 'mesure' ? ' mes.' : ' t.') : '—';
+      $('eTempo').textContent = S.bpmMax ? Math.round(S.bpmMin) + '–' + Math.round(S.bpmMax) : '—';
+      $('eDyn').textContent = S.dbMax > -99 ? nuance(S.dbMin) + '→' + nuance(S.dbMax) : '—';
+      $('mEnd').hidden = false;
+    },
+    hideEnd() { $('mEnd').hidden = true; },
+    syncSection() { document.querySelectorAll('#mChips button').forEach(b => b.classList.toggle('on', b.dataset.msec === S.section)); },
     draw(now) {
       const W = innerWidth, H = innerHeight;
       g.clearRect(0, 0, W, H);
       drawCameraHUD(g, W, H);
       // baguette (caméra / souris) : traînée dorée + anneau d'ictus
-      if (S.mode === 'camera' && TRACK.bat) { const r = 7 + S.flash * 14, gr = g.createRadialGradient(S.bx, S.by, 1, S.bx, S.by, r * 2.2); gr.addColorStop(0, 'rgba(255,248,230,.95)'); gr.addColorStop(1, 'rgba(233,199,123,0)'); g.fillStyle = gr; g.beginPath(); g.arc(S.bx, S.by, r * 2.2, 0, 7); g.fill(); }
+      if (S.mode === 'camera' && TRACK.bat) {
+        // entre deux images de la caméra (30 i/s), la baguette continue sur sa lancée (≤ 45 ms) : tracé à 60 i/s sans à-coups
+        const ah = Math.min(.045, Math.max(0, now - (TRACK.batT || now))), x = S.bx + (TRACK.vx || 0) * ah * W, y = S.by + (TRACK.vy2 || 0) * ah * H;
+        const r = 7 + S.flash * 14, gr = g.createRadialGradient(x, y, 1, x, y, r * 2.2); gr.addColorStop(0, 'rgba(255,248,230,.95)'); gr.addColorStop(1, 'rgba(233,199,123,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 2.2, 0, 7); g.fill();
+        // traînée : les 0,35 dernières secondes du geste
+        const hs = S.hist; if (hs.length > 3) { g.lineCap = 'round'; for (let i = 1; i < hs.length; i++) { const a = 1 - (now - hs[i].t) / .35; if (a <= 0) continue; g.strokeStyle = `rgba(233,199,123,${a * .55})`; g.lineWidth = 1 + a * 3; g.beginPath(); g.moveTo(hs[i - 1].x * H, hs[i - 1].y * H); g.lineTo(hs[i].x * H, hs[i].y * H); g.stroke(); } }
+      }
       if (S.flash > .02) { g.strokeStyle = `rgba(233,199,123,${S.flash})`; g.lineWidth = 1.5; g.beginPath(); g.arc(S.bx || W / 2, S.by || H * .45, 16 + (1 - S.flash) * 60, 0, 7); g.stroke(); }
       g.textAlign = 'center';
       if (S.prepT && now - S.prepT < 1.4 && S.phase !== 'playing') { g.fillStyle = `rgba(233,199,123,${1 - (now - S.prepT) / 1.4})`; g.font = "italic 500 32px 'Cormorant Garamond',serif"; g.fillText('Levée… l’orchestre attaque au prochain temps', W / 2, H * .28); }

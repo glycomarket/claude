@@ -21,7 +21,7 @@ const PATCHES = [
 ];
 for (const [a, b] of PATCHES) { if (html.split(a).length !== 2) throw new Error('Crochet introuvable : ' + a.slice(0, 40)); html = html.replace(a, b); }
 // 2) couche Maestro
-const out = await esbuild.build({ entryPoints: [path.join(root, 'maestro/addon.js')], bundle: true, format: 'esm', write: false, minify: true, target: 'es2020' });
+const out = await esbuild.build({ entryPoints: [path.join(root, 'maestro/addon.js')], bundle: true, format: 'esm', write: false, minify: true, target: 'es2020', loader: { '.jpg': 'dataurl' } });
 const code = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 // 3) musiques (et pistes séparées si présentes dans music/<id>/stems/)
 const walk = d => fs.existsSync(path.join(root, d)) ? fs.readdirSync(path.join(root, d)).flatMap(f => fs.statSync(path.join(root, d, f)).isDirectory() ? walk(`${d}/${f}`) : [`${d}/${f}`]) : [];

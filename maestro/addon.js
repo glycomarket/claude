@@ -12,7 +12,8 @@
    ===================================================================== */
 import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, nowS, toast, on, URLQ } from '../js/core.js';
 import { PIECES, asset } from '../js/pieces.js';
-import { A, initAudio, loadMix, loadStems, startPlaying, aPause, ictus, tempoStep, beatIndex, currentBPM, resetMusic, resetScore, applySection, buildScore, musicPhase, meter, barLen } from '../js/audio.js';
+import { A, initAudio, loadMix, loadStems, startPlaying, aPause, ictus, tempoStep, beatIndex, currentBPM, resetMusic, resetScore, applySection, buildScore, musicPhase, meter, barLen, readBands, setBeatMode, beatModeDefault } from '../js/audio.js';
+import { lightsStep, lightsActive, LIGHT } from './lights.js';
 import { startCamera, TRACK, onCameraSection, onCameraCutoff, drawCameraHUD, processResults } from '../js/tracking.js';
 import { cutoff } from '../js/audio.js';
 import { NET, hostRoom, joinRoom, send, onNet, keepAwake, compressPhoto } from '../js/network.js';
@@ -39,13 +40,17 @@ function begin(kind, opts = {}) {
   if (A.ctx.state === 'suspended') A.ctx.resume();
   A.els.forEach(e => { const p = e.play(); if (p) p.then(() => { if (S.phase !== 'playing') e.pause(); }).catch(() => { }); });
   if (S.phase === 'finished') { resetMusic(); resetScore(); }
+  if (!S.beatMode) S.beatMode = beatModeDefault();
+  // fluidité : la maquette démarre en « Ultra 4K » (jusqu'à 3× la définition de l'écran) ; pour diriger
+  // on passe en « Haute » (même rendu, définition native), et en « Fluide » sur petite machine avec caméra
+  if (DISPLAY !== 'console' && !URLQ.get('q')) { try { window.__q && window.__q(kind === 'cam' && (navigator.hardwareConcurrency || 8) <= 4 ? 'fluide' : 'haute'); } catch (_) { } }
   S.started = true; S.lastIctus = nowS(); S.auto = kind === 'auto'; S.remote = S.role === 'regie';
   $('mModal').hidden = true;
   goView(S.role === 'regie' ? 'balcon' : 'chef');
   const con = document.getElementById('console'); if (con) con.classList.toggle('closed', S.role !== 'regie');
   if (kind === 'auto') { S.targetRate = 1; setTimeout(startPlaying, 700); toast('Pilote automatique : l’orchestre joue au tempo écrit.'); }
   else if (kind === 'cam') startCamera();          // (startCamera passe lui-même en mode caméra)
-  else if (kind === 'mouse') { $('mPad').hidden = false; toast('Battez dans la zone dorée (ou touche J) : un premier geste de levée, l’orchestre attaque au suivant.', 6500); }
+  else if (kind === 'mouse') { $('mPad').hidden = false; toast(`Battez dans la zone dorée (ou touche J), ${S.beatMode === 'mesure' ? 'un geste par mesure' : 'un geste par temps'} (T pour changer) : un premier geste de levée, l’orchestre attaque au suivant.`, 6500); }
   else if (S.role === 'regie') {
     if (opts.twoScreens) openConsoleScreen();
     else toast('Régie lumière : la musique suit le chef d’orchestre. Votre console est en bas de l’écran.', 6000);
@@ -97,6 +102,8 @@ function frame(ms) {
   const now = ms / 1000, dt = Math.min(.05, (ms - last) / 1000); last = ms;
   if (!S.started) { if (S.mode === 'camera' && window.__render) window.__render(); ui.draw(now); return; }
   tempoStep(dt, now);
+  if (S.phase === 'playing' || S.phase === 'fermata') { readBands(); const b = currentBPM(); if (S.phase === 'playing' && !S.auto) { S.bpmMin = Math.min(S.bpmMin ?? 999, b); S.bpmMax = Math.max(S.bpmMax ?? 0, b); S.dbMin = Math.min(S.dbMin, S.db); S.dbMax = Math.max(S.dbMax, S.db); } }
+  governor(dt);
   // nuance : main gauche / curseur (railDb) sinon ampleur du geste de la souris
   if (S.mode !== 'camera' && S.hist.length > 2 && S.phase === 'playing' && !S.auto) { let y0 = 9, y1 = -9; for (const p of S.hist) { y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); } S.dbTarget = lerp(-18, 3, clamp((y1 - y0 - .05) / .55, 0, 1)); }
   const tgt = now < S.railHold ? S.railDb : S.dbTarget; S.db += (tgt - S.db) * clamp(dt * 1.6, 0, 1);
@@ -114,10 +121,27 @@ function driveHall(ms) {
   // horloge des temps de la maquette calée sur la vraie musique : bras du chef et des musiciens au tempo
   ep.beat.live = playing; ep.beat.bpm = bpm; ep.beat.beat0 = ms - B * 6e4 / bpm;
   if (ms - (driveHall.t || 0) > 200) { driveHall.t = ms; const el = document.getElementById('bpm'); if (el) el.textContent = Math.round(bpm); const lv = document.getElementById('live'); if (lv) lv.setAttribute('aria-pressed', playing); }
-  // en solo (un seul PC) : la poursuite suit le pupitre choisi, la salle suit la nuance
-  if (S.role === 'solo' && ep.S && ep.S.sec) {
+  // le mini-jeu de « cues » de la maquette (« Chef — Cutoff ! ») est réservé à la régie lumière
+  if (S.role !== 'regie') { ep.beat.nextCueBeat = 1e12; if (ep.beat.cue) ep.beat.cue = null; }
+  // seul (aucun ingénieur lumière) : mise en lumière automatique + poursuite sur le pupitre choisi
+  if (lightsActive()) lightsStep(Math.floor(B / meter()));
+  if (lightsActive() && ep.S && ep.S.sec) {
     const sel = S.section !== 'tutti' ? SPOT[S.section] : null;
-    for (const id of Object.keys(ep.S.sec)) { if (id === 'chef') continue; const want = !sel ? (id === 'timbales' ? .5 : .75) : id === sel ? 1 : .18; const s = ep.S.sec[id]; s.on = true; s.lvl += (want - s.lvl) * .08; }
+    const dyn = clamp((S.db + 18) / 21, 0, 1);
+    for (const id of Object.keys(ep.S.sec)) { const s = ep.S.sec[id]; s.on = true; const want = id === 'chef' ? .55 + .25 * (S.flash || 0) : !sel ? (id === 'timbales' ? .45 : .55 + .3 * dyn) : id === sel ? 1 : .12; s.lvl += (want - s.lvl) * .08; }
+  }
+}
+
+/* ---------- gouverneur de fluidité : descend d'un cran si l'image passe sous ~42 i/s ---------- */
+const GOV = { acc: 0, n: 0, t: 0, down: 0 };
+function governor(dt) {
+  if (DISPLAY === 'console' || !window.__q || URLQ.get('q')) return;
+  GOV.acc += dt; GOV.n++; GOV.t += dt;
+  if (GOV.t < 2.5) return;
+  const avg = GOV.acc / GOV.n; GOV.acc = GOV.n = GOV.t = 0;
+  const q = (document.getElementById('qual') || {}).textContent || '';
+  if (avg > .024 && performance.now() - GOV.down > 5000 && !/Fluide/i.test(q)) {
+    GOV.down = performance.now(); window.__q(/Ultra/i.test(q) ? 'haute' : 'fluide'); toast('Rendu allégé pour garder l’orchestre fluide.');
   }
 }
 
@@ -182,11 +206,13 @@ onNet('open', () => { if (S.role === 'regie') bc && bc.postMessage({ t: 'hello',
 /* ---------- démarrage de la couche ---------- */
 installAnimation();
 buildScore();
-ui = buildUI({ begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES });
+ui = buildUI({ begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
+if (!S.beatMode) S.beatMode = beatModeDefault(); ui.syncBeatMode();
 if (URLQ.get('room') && S.role !== 'solo') (URLQ.get('host') === '1' ? hostRoom : joinRoom)(S.role, URLQ.get('room')).catch(() => { });
 addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
   if ((e.key === 'j' || e.key === 'J') && S.started && S.role !== 'regie') { ictus(nowS()); e.stopPropagation(); }
+  if ((e.key === 't' || e.key === 'T') && S.role !== 'regie') { toggleBeatMode(); e.stopPropagation(); }
   if (e.key === 'Escape') $('mModal').hidden = !$('mModal').hidden;
 }, true);
 if (URLQ.get('twoscreens') === '1' && $('mTwo')) $('mTwo').checked = true;   // régie deux écrans demandée par l'accueil en ligne
@@ -197,5 +223,12 @@ if (DISPLAY === 'console') {          // second écran : la console seule, sans 
   try { window.__q && window.__q('fluide'); } catch (_) { }
   document.title = 'Régie lumière — console';
 }
+function toggleBeatMode(m) {
+  setBeatMode(m || ((S.beatMode || beatModeDefault()) === 'mesure' ? 'temps' : 'mesure'));
+  ui.syncBeatMode();
+  if (S.started) toast(S.beatMode === 'mesure' ? `Battue à la mesure : un geste par mesure (${meter()} temps).` : 'Battue par temps : un geste par temps.', 3200);
+}
+function replay() { resetMusic(); resetScore(); S.lastIctus = nowS(); S.prepT = 0; LIGHT.look = null; ui.hideEnd(); toast('Nouvelle prise : levée, puis attaque.'); }
+on('ended', () => setTimeout(() => ui.showEnd(), 2200));
 requestAnimationFrame(frame);
-window.__maestro = { S, ictus, setSection, TRACK, begin, processResults };
+window.__maestro = { S, ictus, setSection, TRACK, begin, processResults, toggleBeatMode, replay, A };

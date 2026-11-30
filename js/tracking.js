@@ -13,7 +13,7 @@
    (bas = piano, haut = forte). Main gauche : index pointé = solo du pupitre visé,
    poing fermé = Tutti.
    ===================================================================== */
-import { $, S, SECTIONS, SEC_NAME, clamp, lerp, toast } from './core.js';
+import { $, S, SECTIONS, SEC_NAME, clamp, lerp, toast, on } from './core.js';
 import { ictus } from './audio.js';
 
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
@@ -40,13 +40,14 @@ class OneEuro {
     this.x += OneEuro.a(cut, dt) * (x - this.x); return this.x;
   }
 }
-const fbx = new OneEuro(1.8, 1.2), fby = new OneEuro(1.8, 1.2), fdyn = new OneEuro(.8, .3), fcur = new OneEuro(1, .5);
+// baguette : coupure basse plus haute et bêta fort → quasi aucun retard dès que la main bouge
+const fbx = new OneEuro(2.6, 3.2), fby = new OneEuro(2.6, 3.2), fdyn = new OneEuro(.8, .3), fcur = new OneEuro(1, .5);
 
 export async function startCamera() {
   if (S.mode === 'camera') { stopCamera(); return; }
   $('bCam').textContent = 'Ouverture de la caméra…';
   try {
-    T.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 }, facingMode: 'user' }, audio: false });
+    T.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 60, min: 24 }, facingMode: 'user' }, audio: false });
   } catch (err) {
     $('bCam').textContent = 'Démarrer la caméra';
     toast('La caméra est bloquée ici. Ouvrez la version téléchargée (fichier .html ou serveur local) pour diriger à la webcam ; souris, doigt et clavier fonctionnent partout.', 7000);
@@ -61,7 +62,8 @@ export async function startCamera() {
     T.hands = await make(V.HandLandmarker, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 });
     // squelette « full » (plus précis sur coudes et poignets) ; repli « lite » si l'appareil ne suit pas
     const poseOpts = m => ({ baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${m}/float16/1/pose_landmarker_${m}.task` }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: .55, minPosePresenceConfidence: .55, minTrackingConfidence: .6 });
-    try { T.pose = await make(V.PoseLandmarker, poseOpts(new URLSearchParams(location.search).get('pose') || 'full')); T.poseModel = 'full'; }
+    T.makePose = m => make(V.PoseLandmarker, poseOpts(m));
+    try { const m = new URLSearchParams(location.search).get('pose') || 'full'; T.pose = await T.makePose(m); T.poseModel = m; }
     catch (_) { try { T.pose = await make(V.PoseLandmarker, poseOpts('lite')); T.poseModel = 'lite'; } catch (__) { T.pose = null; } }
   } catch (err) {
     stopCamera(); toast('La détection des mains n’a pas pu se charger (connexion requise).', 6000); return;
@@ -94,10 +96,24 @@ function handShape(lm) {
   return 'mi';
 }
 
+// Le squelette coûte plus cher que les mains : tant que la main droite est vue, il n'est
+// recalculé qu'une image sur deux (identité des bras, hauteur du bras gauche) ; s'il
+// devient la seule source (main floue), il tourne à chaque image. Si l'appareil peine
+// (> 26 ms par image), on bascule seul sur le modèle « lite ».
+let poseFrame = 0, lastPose = null, costEma = 16, swapping = false;
 function process(nowMs) {
-  const v = T.video;
-  processResults(T.hands.detectForVideo(v, nowMs), T.pose ? T.pose.detectForVideo(v, nowMs) : null, nowMs);
+  const v = T.video, t0 = performance.now();
+  const hr = T.hands.detectForVideo(v, nowMs);
+  const needPose = !T.bat || T.bat.src !== 'main' || !(hr.landmarks && hr.landmarks.length) || (++poseFrame & 1) === 0;
+  if (T.pose && needPose) lastPose = T.pose.detectForVideo(v, nowMs);
+  processResults(hr, T.pose ? lastPose : null, nowMs);
+  costEma += (performance.now() - t0 - costEma) * .05;
+  if (costEma > 26 && T.poseModel === 'full' && T.makePose && !swapping) {
+    swapping = true;
+    T.makePose('lite').then(p => { if (p) { try { T.pose.close(); } catch (_) { } T.pose = p; T.poseModel = 'lite'; costEma = 16; } }).catch(() => { });
+  }
 }
+on('beatmode', () => { T.lastIv = .5; T.lastIctus = 0; });
 // Analyse d'une image (séparée de la caméra : testable avec des squelettes simulés)
 export function processResults(hr, pr, nowMs) {
   const t = nowMs / 1000;
@@ -140,8 +156,10 @@ export function processResults(hr, pr, nowMs) {
     }
     else { unit = .25; sx = 1 - bp.x; sx = (sx - .5) * 1.35 + .5; sy = (bp.y - .5) * 1.35 + .5; }
     const fx = fbx.f(clamp(sx, -.05, 1.05), t), fy = fby.f(clamp(sy, -.05, 1.05), t);
-    S.tx = fx * S.w; S.ty = fy * S.h; S.bx = S.tx; S.by = S.ty;
-    S.hist.push({ t, x: fx * S.w / S.h, y: fy }); while (S.hist.length && t - S.hist[0].t > 1.4) S.hist.shift();
+    // prédiction ≈ latence caméra + détection (40 ms) : la baguette à l'écran est là où est votre main
+    const PRED = .04, px = fx + clamp(fbx.dx * PRED, -.08, .08), py = fy + clamp(fby.dx * PRED, -.08, .08);
+    S.tx = px * innerWidth; S.ty = py * innerHeight; S.bx = S.tx; S.by = S.ty; T.vx = fbx.dx; T.vy2 = fby.dx; T.batT = t;
+    S.hist.push({ t, x: px * innerWidth / innerHeight, y: py }); while (S.hist.length && t - S.hist[0].t > 1.4) S.hist.shift();
     detectBeat(bp.y / unit, t);
   } else { fbx.reset(); fby.reset(); T.down = false; }
 
@@ -210,7 +228,7 @@ function detectBeat(y, t) {
     if (T.vy < -vOn * .5) T.topY = y;
   } else {
     if (y >= T.botY) { T.botY = y; T.botT = t; }
-    if (T.vy < -vOn * .35) {                                                     // rebond : on a passé le point bas
+    if (T.vy < -vOn * .28) {                                                     // rebond : on a passé le point bas
       T.down = false;
       const cool = Math.max(.14, .3 * T.lastIv);
       if (T.botY - T.topY > minDrop && T.botT - T.lastIctus > cool) {

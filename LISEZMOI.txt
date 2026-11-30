@@ -16,3 +16,9 @@ VERSION « DÉVELOPPEUR » (dossier philharmonie-de-noel/) :
   (Double-cliquer sur son index.html ne marche pas : les modules JavaScript exigent un serveur.)
 
 Commandes : souris/doigt = baguette · 1 2 3 4 = solo · 0 = Tutti · V = vue · P = partition · M = réglages.
+
+MAESTRO (fichier principal « Maestro-Philharmonie.html » / index.html) :
+  J = battre un temps au clavier · T = battue par temps ↔ à la mesure · Échap = programme.
+  Battue « par temps » : un geste par temps. « À la mesure » : un geste par mesure (3 en valse, 4 sinon).
+  Seul en scène, la lumière se règle toute seule sur la musique (nuance, coupure, final) ;
+  dès qu'un ingénieur lumière est connecté, il reprend la main.

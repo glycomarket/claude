@@ -195,7 +195,17 @@ export function aPlay() {
   A.els.forEach(e => { e.playbackRate = S.rate; const p = e.play(); if (p) p.catch(() => { }); });
 }
 export function aPause() { if (A.mode === 'synth') SY.playing = false; A.els.forEach(e => e.pause()); }
-function aRate(r) { if (A.mode === 'synth') return; A.els.forEach(e => { if (Math.abs(e.playbackRate - r) > .004) e.playbackRate = r; }); }
+let rateT = 0;
+function aRate(r) {
+  if (A.mode === 'synth' || !A.els.length) return;
+  const t = performance.now(), m = A.els[0].currentTime;
+  if (t - rateT < 90) return;
+  A.els.forEach((e, i) => {
+    let want = r;
+    if (i && A.mode === 'stems') { const d = m - e.currentTime; if (Math.abs(d) > .015) want = r * (1 + clamp(d * 1.5, -.06, .06)); }
+    if (Math.abs(e.playbackRate - want) / want > .012) { e.playbackRate = clamp(want, .25, 4); rateT = t; }
+  });
+}
 export function resetMusic() {
   aPause(); A.els.forEach(e => { try { e.currentTime = 0; } catch (_) { } });
   SY.pos = 0; SY.idx = 0; S.musicClock = 0; S.phase = 'idle'; S.intervals = [];
@@ -203,7 +213,7 @@ export function resetMusic() {
 function syncStems() {
   if (A.mode !== 'stems' || A.els.length < 2) return;
   const m = A.els[0].currentTime;
-  for (let i = 1; i < A.els.length; i++) if (Math.abs(A.els[i].currentTime - m) > .06) A.els[i].currentTime = m;
+  for (let i = 1; i < A.els.length; i++) if (Math.abs(A.els[i].currentTime - m) > .2) A.els[i].currentTime = m;
 }
 
 // SOLO EXCLUSIF : pistes séparées → les autres pupitres à 0 (fondu 80 ms) ; mixage unique → isolation par bande à -24 dB
@@ -293,7 +303,13 @@ export function beatLen(t = clock()) {
   return b[i + 1] - b[i];
 }
 export const meter = () => (grid() ? grid().meter : 4);
-export const unitBeats = () => (S.pattern === 1 ? (grid() ? grid().oneUnit : 1) : 1);
+// battue « par temps » (un geste = un temps) ou « à la mesure » (un geste = une mesure) — choix du joueur
+export const beatModeDefault = () => ((grid() ? grid().oneUnit : 1) > 1 ? 'mesure' : 'temps');
+export const unitBeats = () => (S.pattern !== 1 ? 1 : (S.beatMode || beatModeDefault()) === 'mesure' ? meter() : 1);
+export function setBeatMode(m) {
+  if (m === S.beatMode) return;
+  S.beatMode = m; S.intervals = []; S.lastIctus = nowS(); emit('beatmode');
+}
 // durée nominale d'un geste (à tempo 1), à l'endroit courant de la musique
 export function barLen() { return beatLen() * unitBeats(); }
 export function ictusFactor() { return S.pattern === 1 ? 1 : meter(); }
@@ -325,6 +341,9 @@ export function ictus(now) {
   const plausible = gap < Math.max(2.6, 3 * nominal / Math.max(.35, S.rate));
   if (plausible) { S.intervals.push(gap); if (S.intervals.length > 4) S.intervals.shift(); } else S.intervals = [];
   S.lastIctus = now; S.flash = 1; S.ringX = S.bx; S.ringY = S.by; S.beatN = (S.beatN || 0) + 1; emit('ictus');
+  if (S.phase === 'fermata' && !S.auto && !S.remote) {
+    S.phase = 'playing'; S.intervals = []; S.corr = 1; startPlaying(); emit('resume'); return;
+  }
   const playing = S.phase === 'playing';
   // DÉPART RÉALISTE : le premier geste est la levée (préparation) ; l'orchestre attaque au geste
   // suivant, au tempo que cette levée a donné (comme un vrai orchestre).
@@ -375,8 +394,9 @@ export function tempoStep(dt, now) {
     if (A.mode === 'synth') { synthTick(); S.musicClock = SY.pos; }
     else {
       S.musicClock += dt * S.rate;
+      // horloge musicale lissée sur le lecteur (pas de saut visible, pas de dérive)
       const el = A.els[0];
-      if (el && Math.abs(el.currentTime - S.musicClock) > .09) S.musicClock = el.currentTime;
+      if (el && !el.paused && !el.seeking) { const d = el.currentTime - S.musicClock; if (Math.abs(d) > .3) S.musicClock = el.currentTime; else S.musicClock += d * clamp(dt * 5, 0, 1); }
       syncStems();
     }
   } else S.idleClock += dt;
