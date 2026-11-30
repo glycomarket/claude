@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { asset } from './pieces.js';
+import { loadGLB } from './pieces.js';
 import { spick, srnd } from './core.js';
 
 export const AV = { ready: false, templates: [] };
@@ -21,7 +21,7 @@ const KEYS = ['m1', 'm2', 'm3', 'w2', 'w3'];   // (w1 n'a pas de tenue : Ã©cartÃ
 
 export async function loadAvatars() {
   const loader = new GLTFLoader();
-  const res = await Promise.allSettled(KEYS.map(k => loader.loadAsync(asset(`assets/avatars/${k}.glb`))));
+  const res = await Promise.allSettled(KEYS.map(k => loadGLB(loader, `assets/avatars/${k}.glb`)));
   res.forEach((r, i) => { if (r.status === 'fulfilled') AV.templates.push({ key: KEYS[i], woman: KEYS[i][0] === 'w', scene: r.value.scene }); });
   AV.templates.forEach(t => t.scene.traverse(o => {
     if (o.isMesh) {

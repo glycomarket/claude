@@ -44,6 +44,17 @@ export function asset(p) {
   return blobs[p];
 }
 
+// Chargement d'un GLB, avec repli sur une copie base64 « chemin.glb.json » (hébergements qui refusent le .glb)
+export async function loadGLB(loader, p) {
+  try { return await loader.loadAsync(asset(p)); }
+  catch (e) {
+    const r = await fetch(p + '.json'); if (!r.ok) throw e;
+    const { b64 } = await r.json(), bin = atob(b64), u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return loader.parseAsync(u.buffer, '');
+  }
+}
+
 export function pieceFromURL() {
   const id = new URLSearchParams(location.search).get('piece');
   return PIECES[id] || PIECES.valse;

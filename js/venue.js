@@ -10,14 +10,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { asset } from './pieces.js';
+import { loadGLB } from './pieces.js';
 
 export const VENUE = { ready: false, root: null, grid: null };
 // repère de la maquette : chef en (-11.5, scène, 0), orchestre vers −X
 const SRC_CONDUCTOR = new THREE.Vector3(-11.5, 0, 0);
 
 export async function loadVenue(scene, C) {
-  const gltf = await new GLTFLoader().loadAsync(asset('assets/hall/luxembourg.glb'));
+  const gltf = await loadGLB(new GLTFLoader(), 'assets/hall/luxembourg.glb');
   const src = gltf.scene; src.updateMatrixWorld(true);
   // hauteur du plancher de scène sous le chef
   const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), meshes = [];
