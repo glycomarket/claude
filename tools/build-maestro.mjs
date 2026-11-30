@@ -12,6 +12,14 @@ let html = fs.readFileSync(path.join(root, 'src/Philharmonie_Luxembourg_3D.html'
 const hook = 'return{update:nt,S:r,';
 if (!html.includes(hook)) throw new Error('Point d’accroche introuvable dans la maquette');
 html = html.replace(hook, 'return window.__ep={beat:$,sections:s,update:nt,S:r,');
+// 2 bis) gestes des musiciens et bras du chef : crochets optionnels (comportement d'origine si absents)
+const PATCHES = [
+  ['we.set(.035*Ve*H.amp*Xe+.02,.03*ut*H.amp*Xe,.02*ut*H.amp*Xe)', '(window.__mAnim?window.__mAnim(we,H,D):we.set(.035*Ve*H.amp*Xe+.02,.03*ut*H.amp*Xe,.02*ut*H.amp*Xe))'],
+  ['let tt=Math.sin(D*Math.PI+H.phase*.3)*.2;', 'let tt=window.__mBow?window.__mBow(H,D):Math.sin(D*Math.PI+H.phase*.3)*.2;'],
+  ['if(!mn&&vn===-2)return;', 'if(!mn&&vn===-2&&!window.__mCondLive)return;'],
+  ['for(let[ue,pe]of[["r",w],["l",N]])', 'window.__mCond&&window.__mCond(g,Xe,tt,Gt,w,N,mn);for(let[ue,pe]of[["r",w],["l",N]])']
+];
+for (const [a, b] of PATCHES) { if (html.split(a).length !== 2) throw new Error('Crochet introuvable : ' + a.slice(0, 40)); html = html.replace(a, b); }
 // 2) couche Maestro
 const out = await esbuild.build({ entryPoints: [path.join(root, 'maestro/addon.js')], bundle: true, format: 'esm', write: false, minify: true, target: 'es2020' });
 const code = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

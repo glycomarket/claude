@@ -17,6 +17,9 @@ import { startCamera, TRACK, onCameraSection, onCameraCutoff, drawCameraHUD, pro
 import { cutoff } from '../js/audio.js';
 import { NET, hostRoom, joinRoom, send, onNet, keepAwake, compressPhoto } from '../js/network.js';
 import { buildUI, $ } from './ui.js';
+import { installAnimation } from './animate.js';
+
+const DISPLAY = URLQ.get('display');                 // « console » : écran de la console lumière seule
 
 window.__toastId = 'mToast'; window.__loadId = 'mLoadMsg';
 const EP = () => window.__ep;                        // moteur de la maquette (exposé par le build)
@@ -29,7 +32,7 @@ S.role = URLQ.get('role') || 'solo';
 let ui;
 
 /* ---------- démarrage ---------- */
-function begin(kind) {
+function begin(kind, opts = {}) {
   initAudio(); keepAwake();
   // pistes séparées fournies avec le jeu (music/<id>/stems/) : solo 100 % pur
   const st = (window.__STEMS || {})[PIECE.id]; if (st && st.length && A.mode !== 'stems') loadStems(st.map(f => ({ name: f.split('/').pop(), url: asset(f) })));
@@ -41,9 +44,37 @@ function begin(kind) {
   goView(S.role === 'regie' ? 'balcon' : 'chef');
   const con = document.getElementById('console'); if (con) con.classList.toggle('closed', S.role !== 'regie');
   if (kind === 'auto') { S.targetRate = 1; setTimeout(startPlaying, 700); toast('Pilote automatique : l’orchestre joue au tempo écrit.'); }
-  else if (kind === 'cam') { S.mode = 'camera'; startCamera(); }
+  else if (kind === 'cam') startCamera();          // (startCamera passe lui-même en mode caméra)
   else if (kind === 'mouse') { $('mPad').hidden = false; toast('Battez dans la zone dorée (ou touche J) : un premier geste de levée, l’orchestre attaque au suivant.', 6500); }
-  else if (S.role === 'regie') toast('Régie lumière : la musique suit le chef d’orchestre. Votre console est en bas de l’écran.', 6000);
+  else if (S.role === 'regie') {
+    if (opts.twoScreens) openConsoleScreen();
+    else toast('Régie lumière : la musique suit le chef d’orchestre. Votre console est en bas de l’écran.', 6000);
+  }
+}
+/* ---------- régie sur deux écrans (HDMI) ---------- */
+let consoleWin = null;
+async function openConsoleScreen() {
+  const u = new URL(location.href); u.searchParams.set('display', 'console'); u.searchParams.delete('room'); u.searchParams.delete('role');
+  let feat = 'popup=yes,width=1400,height=900';
+  try {   // API Window Management : place la console sur l'autre écran
+    if ('getScreenDetails' in window) {
+      const sd = await window.getScreenDetails(), other = sd.screens.find(x => x !== sd.currentScreen);
+      if (other) feat = `popup=yes,left=${other.availLeft},top=${other.availTop},width=${other.availWidth},height=${other.availHeight}`;
+    }
+  } catch (_) { }
+  consoleWin = window.open(u.toString(), 'maestro-console', feat);
+  if (!consoleWin) { toast('Autorisez les fenêtres pop-up pour ouvrir la console sur le second écran.', 7000); return; }
+  document.body.classList.add('m-salle'); goView('regie');
+  try { await document.documentElement.requestFullscreen(); } catch (_) { }
+  toast('Console ouverte sur le second écran (si elle s’ouvre ici, faites-la glisser sur l’écran HDMI puis « Plein écran »).', 8000);
+}
+// file:// : les fenêtres n'ont pas d'origine commune → relais par postMessage entre salle et console
+function bridgeWindows(bcLocal) {
+  if (location.protocol !== 'file:') return;
+  const peer = () => DISPLAY === 'console' ? window.opener : consoleWin;
+  let lastFromPeer = 0;
+  bcLocal.addEventListener('message', ev => { const m = ev.data; if (!m || !['state', 'flash', 'photo', 'nophoto'].includes(m.t)) return; if (performance.now() - lastFromPeer < 200 && m.t === 'state') return; try { peer() && peer().postMessage({ mdmx: m }, '*'); } catch (_) { } });
+  addEventListener('message', ev => { if (ev.data && ev.data.mdmx) { lastFromPeer = performance.now(); bcLocal.postMessage(ev.data.mdmx); } });
 }
 function goView(v) { const b = document.querySelector(`[data-view="${v}"]`); if (b) b.click(); }
 
@@ -64,13 +95,15 @@ let last = performance.now();
 function frame(ms) {
   requestAnimationFrame(frame);
   const now = ms / 1000, dt = Math.min(.05, (ms - last) / 1000); last = ms;
-  if (!S.started) return;
+  if (!S.started) { if (S.mode === 'camera' && window.__render) window.__render(); ui.draw(now); return; }
   tempoStep(dt, now);
   // nuance : main gauche / curseur (railDb) sinon ampleur du geste de la souris
   if (S.mode !== 'camera' && S.hist.length > 2 && S.phase === 'playing' && !S.auto) { let y0 = 9, y1 = -9; for (const p of S.hist) { y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); } S.dbTarget = lerp(-18, 3, clamp((y1 - y0 - .05) / .55, 0, 1)); }
   const tgt = now < S.railHold ? S.railDb : S.dbTarget; S.db += (tgt - S.db) * clamp(dt * 1.6, 0, 1);
   S.flash = Math.max(0, S.flash - dt * 2.8);
   driveHall(ms);
+  window.__mCondLive = S.mode === 'camera';
+  if (S.mode === 'camera' && window.__render) window.__render();
   ui.draw(now);
 }
 function driveHall(ms) {
@@ -147,6 +180,7 @@ onNet('dmxbc', async ({ m }) => {
 onNet('open', () => { if (S.role === 'regie') bc && bc.postMessage({ t: 'hello', id: 'maestro' }); broadcast(true); });
 
 /* ---------- démarrage de la couche ---------- */
+installAnimation();
 buildScore();
 ui = buildUI({ begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES });
 if (URLQ.get('room') && S.role !== 'solo') (URLQ.get('host') === '1' ? hostRoom : joinRoom)(S.role, URLQ.get('room')).catch(() => { });
@@ -155,5 +189,12 @@ addEventListener('keydown', e => {
   if ((e.key === 'j' || e.key === 'J') && S.started && S.role !== 'regie') { ictus(nowS()); e.stopPropagation(); }
   if (e.key === 'Escape') $('mModal').hidden = !$('mModal').hidden;
 }, true);
+if (bc) bridgeWindows(bc);
+if (DISPLAY === 'console') {          // second écran : la console seule, sans 3D ni son
+  document.body.classList.add('m-console'); $('mModal').hidden = true;
+  const con = document.getElementById('console'); if (con) con.classList.remove('closed');
+  try { window.__q && window.__q('fluide'); } catch (_) { }
+  document.title = 'Régie lumière — console';
+}
 requestAnimationFrame(frame);
 window.__maestro = { S, ictus, setSection, TRACK, begin, processResults };

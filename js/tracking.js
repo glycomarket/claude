@@ -58,9 +58,11 @@ export async function startCamera() {
     const V = await import(`${MP}/vision_bundle.mjs`);
     const fs = await V.FilesetResolver.forVisionTasks(`${MP}/wasm`);
     const make = async (Cls, opts) => { try { return await Cls.createFromOptions(fs, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'GPU' } }); } catch (_) { return Cls.createFromOptions(fs, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'CPU' } }); } };
-    T.hands = await make(V.HandLandmarker, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .4, minHandPresenceConfidence: .4, minTrackingConfidence: .4 });
-    try { T.pose = await make(V.PoseLandmarker, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task' }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: .5, minPosePresenceConfidence: .5, minTrackingConfidence: .5 }); }
-    catch (_) { T.pose = null; }
+    T.hands = await make(V.HandLandmarker, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 });
+    // squelette « full » (plus précis sur coudes et poignets) ; repli « lite » si l'appareil ne suit pas
+    const poseOpts = m => ({ baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${m}/float16/1/pose_landmarker_${m}.task` }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: .55, minPosePresenceConfidence: .55, minTrackingConfidence: .6 });
+    try { T.pose = await make(V.PoseLandmarker, poseOpts(new URLSearchParams(location.search).get('pose') || 'full')); T.poseModel = 'full'; }
+    catch (_) { try { T.pose = await make(V.PoseLandmarker, poseOpts('lite')); T.poseModel = 'lite'; } catch (__) { T.pose = null; } }
   } catch (err) {
     stopCamera(); toast('La détection des mains n’a pas pu se charger (connexion requise).', 6000); return;
   }
@@ -117,13 +119,25 @@ export function processResults(hr, pr, nowMs) {
 
   /* --- BATTUE : main droite (pointe index + paume), sinon poignet du squelette prolongé --- */
   let bp = null;
-  if (right) bp = { x: right[8].x * .55 + right[9].x * .45, y: right[8].y * .55 + right[9].y * .45, src: 'main' };
-  else if (vis(RW)) { const k = vis(RE) ? .35 : 0; bp = { x: RW.x + (RW.x - (RE ? RE.x : RW.x)) * k, y: RW.y + (RW.y - (RE ? RE.y : RW.y)) * k, src: 'bras' }; }
+  // point du poignet prolongé dans l'axe de l'avant-bras (robuste au flou de mouvement)
+  const armPt = vis(RW) ? (() => { const k = vis(RE) ? .35 : 0; return { x: RW.x + (RW.x - (RE ? RE.x : RW.x)) * k, y: RW.y + (RW.y - (RE ? RE.y : RW.y)) * k }; })() : null;
+  if (right) {
+    bp = { x: right[8].x * .55 + right[9].x * .45, y: right[8].y * .55 + right[9].y * .45, src: 'main' };
+    // mémorise l'écart main ↔ bras pour qu'une perte de la main ne fasse pas sauter la baguette
+    if (armPt) { const ox = bp.x - armPt.x, oy = bp.y - armPt.y; T.off = T.off ? { x: T.off.x * .8 + ox * .2, y: T.off.y * .8 + oy * .2 } : { x: ox, y: oy }; }
+  } else if (armPt) bp = { x: armPt.x + (T.off ? T.off.x : 0), y: armPt.y + (T.off ? T.off.y : 0), src: 'bras' };
   T.bat = bp;
   if (bp) {
     // repère du corps : centré sur l'épaule droite, unité = largeur d'épaules
     let sx, sy, unit;
-    if (body && vis(RS)) { unit = body.sw; sx = .5 - (bp.x - RS.x) / (unit * 2.6) - .08; sy = .42 + (bp.y - RS.y) / (unit * 2.3); }
+    if (body && vis(RS)) {
+      unit = body.sw;
+      // calibration automatique : l'enveloppe de VOS gestes récents occupe l'écran (petits ou grands gestes)
+      const u = -(bp.x - RS.x) / unit, v = (bp.y - RS.y) / unit, E = T.env || (T.env = { u0: u - 1, u1: u + 1, v0: v - 1, v1: v + 1 });
+      const k = .004; E.u0 = Math.min(u, E.u0 + k); E.u1 = Math.max(u, E.u1 - k); E.v0 = Math.min(v, E.v0 + k); E.v1 = Math.max(v, E.v1 - k);
+      const su = Math.max(1.6, E.u1 - E.u0), sv = Math.max(1.4, E.v1 - E.v0);
+      sx = .12 + .76 * (u - (E.u0 + E.u1) / 2 + su / 2) / su; sy = .14 + .72 * (v - (E.v0 + E.v1) / 2 + sv / 2) / sv;
+    }
     else { unit = .25; sx = 1 - bp.x; sx = (sx - .5) * 1.35 + .5; sy = (bp.y - .5) * 1.35 + .5; }
     const fx = fbx.f(clamp(sx, -.05, 1.05), t), fy = fby.f(clamp(sy, -.05, 1.05), t);
     S.tx = fx * S.w; S.ty = fy * S.h; S.bx = S.tx; S.by = S.ty;
@@ -162,6 +176,7 @@ export function processResults(hr, pr, nowMs) {
     if (T.zoneProgress >= 1 && S.section !== sec) emitSection(sec);
   } else { T.cursor = null; T.zoneProgress = 0; }
   S.batLost = !T.bat;
+  T.leftPt = left ? { x: 1 - left[9].x, y: left[9].y } : (P && vis(LW) ? { x: 1 - LW.x, y: LW.y } : null);
   T.pose0 = P; if (T.video) draw(hr.landmarks || [], P, right, left, body);
 }
 let sectionCb = null, cutoffCb = null;
@@ -172,6 +187,14 @@ export const onCameraSection = fn => { sectionCb = fn; };
 const emitSection = s => sectionCb && sectionCb(s);
 
 // Ictus : point bas du geste (descente puis remontée), seuils relatifs à l'ampleur récente
+function refineBottom(tb) {
+  const a = T.ys, i = a.findIndex(p => p.t === tb);
+  if (i <= 0 || i >= a.length - 1) return tb;
+  const [p0, p1, p2] = [a[i - 1], a[i], a[i + 1]], d = (p0.y - 2 * p1.y + p2.y);
+  if (Math.abs(d) < 1e-6) return tb;
+  const off = .5 * (p0.y - p2.y) / d;                    // sommet de la parabole, en fraction d'image
+  return off > 0 ? p1.t + off * (p2.t - p1.t) : p1.t + off * (p1.t - p0.t);
+}
 function detectBeat(y, t) {
   const dt = t - T.tPrev; T.tPrev = t;
   if (dt <= 0 || dt > .25) { T.y = y; T.vy = 0; T.down = false; T.topY = y; return; }
@@ -192,7 +215,8 @@ function detectBeat(y, t) {
       const cool = Math.max(.14, .3 * T.lastIv);
       if (T.botY - T.topY > minDrop && T.botT - T.lastIctus > cool) {
         if (T.lastIctus) T.lastIv = clamp(T.botT - T.lastIctus, .15, 2.5);
-        T.lastIctus = T.botT; ictus(T.botT);
+        const tb = refineBottom(T.botT);
+        T.lastIctus = tb; ictus(tb);
       }
       T.topY = y;
     }
