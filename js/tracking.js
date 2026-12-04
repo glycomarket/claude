@@ -16,7 +16,83 @@
 import { $, S, SECTIONS, SEC_NAME, clamp, lerp, toast, on } from './core.js';
 import { ictus } from './audio.js';
 
-const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const QS = new URLSearchParams(location.search);
+const MP = QS.get('mpbase') || 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODELS = QS.get('mpmodels');            // (tests hors ligne : dossier local des modèles)
+const HAND_URL = MODELS ? MODELS + '/hand.task' : 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const POSE_URL = m => MODELS ? `${MODELS}/pose_${m}.task` : `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${m}/float16/1/pose_landmarker_${m}.task`;
+const HAND_OPTS = { baseOptions: { modelAssetPath: HAND_URL }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 };
+const POSE_OPTS = m => ({ baseOptions: { modelAssetPath: POSE_URL(m) }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: .5, minPosePresenceConfidence: .5, minTrackingConfidence: .5 });
+
+/* ---------- Détection dans un worker (fil d'exécution séparé) ----------
+   MediaPipe ne bloque plus le rendu 3D : chaque image de la caméra est réduite à
+   640 px (createImageBitmap, sur le GPU) et envoyée au worker, qui renvoie les
+   points des mains et du squelette. Une seule image « en vol » : jamais de file
+   d'attente, donc jamais de retard qui s'accumule. Worker « classique » car le
+   chargeur WebAssembly de MediaPipe utilise importScripts. */
+const WORKER_SRC = `
+var exports = {}, module = { exports: exports };
+// tout le reste dans une fermeture : le script MediaPipe (chargé en portée globale) a ses propres noms courts
+(function () {
+var V = null, FILESET = null, hands = null, pose = null, poseModel = '', lastPose = null, frameN = 0, cost = 12, lastTs = 0, swapping = false, cfg = null;
+async function make(Cls, o) {
+  if (cfg.delegate !== 'CPU') try { return await Cls.createFromOptions(FILESET, Object.assign({}, o, { baseOptions: Object.assign({}, o.baseOptions, { delegate: 'GPU' }) })); } catch (e) { }
+  return Cls.createFromOptions(FILESET, Object.assign({}, o, { baseOptions: Object.assign({}, o.baseOptions, { delegate: 'CPU' }) }));
+}
+self.onmessage = async function (e) {
+  var m = e.data;
+  if (m.t === 'init') {
+    try {
+      cfg = m;
+      // le script est récupéré puis chargé depuis un blob JavaScript (indépendant du type MIME servi par le CDN)
+      var src = await (await fetch(m.mp + '/vision_bundle.cjs')).text();
+      importScripts(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); V = module.exports && module.exports.FilesetResolver ? module.exports : exports;
+      FILESET = await V.FilesetResolver.forVisionTasks(m.mp + '/wasm');
+      hands = await make(V.HandLandmarker, m.hand);
+      try { pose = await make(V.PoseLandmarker, m.pose[m.poseModel]); poseModel = m.poseModel; } catch (er) { pose = null; }
+      postMessage({ t: 'ready', poseModel: poseModel });
+    } catch (er) { postMessage({ t: 'fail', err: String(er && er.message || er) }); }
+    return;
+  }
+  if (m.t === 'f') {
+    var bmp = m.bmp, ts = Math.max(m.ts, lastTs + 1); lastTs = ts;
+    try {
+      var t0 = performance.now(), hr = hands.detectForVideo(bmp, ts);
+      var nh = hr.landmarks ? hr.landmarks.length : 0;
+      // squelette : à chaque image s'il manque une main, une image sur deux sinon
+      if (pose && (nh < 2 || (++frameN & 1) === 0 || !lastPose)) lastPose = pose.detectForVideo(bmp, ts);
+      cost += (performance.now() - t0 - cost) * .08;
+      postMessage({ t: 'r', ts: m.ts, cost: cost, poseModel: poseModel, hr: { landmarks: hr.landmarks, handednesses: hr.handednesses || hr.handedness }, pr: lastPose ? { landmarks: lastPose.landmarks } : null });
+      if (cost > 30 && poseModel === 'full' && !swapping) {        // appareil trop lent : squelette « lite »
+        swapping = true; make(V.PoseLandmarker, cfg.pose.lite).then(function (p) { try { pose.close(); } catch (x) {} pose = p; poseModel = 'lite'; cost = 12; });
+      }
+    } catch (er) { postMessage({ t: 'r', ts: m.ts, err: String(er && er.message || er), hr: { landmarks: [] }, pr: null }); }
+    try { bmp.close(); } catch (x) {}
+  }
+};
+})();`;
+function startWorker() {
+  return new Promise(res => {
+    let w;
+    try { w = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' }))); } catch (_) { return res(null); }
+    const timer = setTimeout(() => { try { w.terminate(); } catch (_) { } res(null); }, 45000);
+    w.onerror = () => { clearTimeout(timer); try { w.terminate(); } catch (_) { } res(null); };
+    w.onmessage = e => {
+      const m = e.data;
+      if (m.t === 'ready') { clearTimeout(timer); T.poseModel = m.poseModel; w.onmessage = onWorker; res(w); }
+      else if (m.t === 'fail') { clearTimeout(timer); console.warn('worker MediaPipe', m.err); try { w.terminate(); } catch (_) { } res(null); }
+    };
+    const pm = QS.get('pose') || 'lite';
+    w.postMessage({ t: 'init', mp: MP, hand: HAND_OPTS, pose: { lite: POSE_OPTS('lite'), full: POSE_OPTS('full') }, poseModel: pm === 'full' ? 'full' : 'lite', delegate: QS.get('mpdelegate') === 'cpu' ? 'CPU' : 'GPU' });
+  });
+}
+function onWorker(e) {
+  const m = e.data; if (m.t !== 'r') return;
+  T.busy = false; T.cost = m.cost; T.nres = (T.nres || 0) + 1; if (m.err) T.err = m.err; if (m.poseModel) T.poseModel = m.poseModel;
+  T.latency = performance.now() - m.ts;
+  if (!T.running) return;
+  try { processResults(m.hr, m.pr, m.ts); } catch (er) { console.warn(er); }
+}
 const T = {
   video: null, stream: null, hands: null, pose: null, running: false, lastVT: -1,
   bat: null, left: null, pose0: null, info: '', dynLabel: '',
@@ -55,26 +131,46 @@ export async function startCamera() {
   }
   T.video = document.createElement('video'); T.video.playsInline = true; T.video.muted = true; T.video.srcObject = T.stream;
   await T.video.play();
+  toast('Chargement de la détection des mains et du corps…', 4000);
+  T.worker = await startWorker();
+  if (T.worker) { cameraOn(); loopWorker(); return; }
   try {
     const V = await import(`${MP}/vision_bundle.mjs`);
     const fs = await V.FilesetResolver.forVisionTasks(`${MP}/wasm`);
     const make = async (Cls, opts) => { try { return await Cls.createFromOptions(fs, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'GPU' } }); } catch (_) { return Cls.createFromOptions(fs, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'CPU' } }); } };
-    T.hands = await make(V.HandLandmarker, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5 });
+    T.hands = await make(V.HandLandmarker, HAND_OPTS);
     // squelette « full » (plus précis sur coudes et poignets) ; repli « lite » si l'appareil ne suit pas
-    const poseOpts = m => ({ baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${m}/float16/1/pose_landmarker_${m}.task` }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: .55, minPosePresenceConfidence: .55, minTrackingConfidence: .6 });
-    T.makePose = m => make(V.PoseLandmarker, poseOpts(m));
-    try { const m = new URLSearchParams(location.search).get('pose') || 'full'; T.pose = await T.makePose(m); T.poseModel = m; }
-    catch (_) { try { T.pose = await make(V.PoseLandmarker, poseOpts('lite')); T.poseModel = 'lite'; } catch (__) { T.pose = null; } }
+    T.makePose = m => make(V.PoseLandmarker, POSE_OPTS(m));
+    try { const m = QS.get('pose') || 'lite'; T.pose = await T.makePose(m); T.poseModel = m; }
+    catch (_) { T.pose = null; }
   } catch (err) {
     stopCamera(); toast('La détection des mains n’a pas pu se charger (connexion requise).', 6000); return;
   }
-  S.mode = 'camera'; T.running = true; $('cam').classList.add('on'); $('bCam').textContent = 'Arrêter la caméra';
+  cameraOn(); loop();
+}
+function cameraOn() {
+  S.mode = 'camera'; T.running = true; T.busy = false; $('cam').classList.add('on'); $('bCam').textContent = 'Arrêter la caméra';
   fbx.reset(); fby.reset(); fdyn.reset();
   toast('Caméra active — reculez à 1,5-2 m, buste et bras visibles. Main DROITE : battez la mesure. Main GAUCHE : de bas en haut = nuance, de gauche à droite = pupitre (Tutti au centre), poing = coupure.', 9000);
-  loop();
+}
+// boucle caméra → worker : chaque nouvelle image, si le worker est libre (sinon l'image est sautée)
+function loopWorker(now, meta) {
+  if (!T.running) return;
+  const v = T.video;
+  if (!T.busy && v.readyState >= 2 && v.currentTime !== T.lastVT && v.videoWidth) {
+    T.lastVT = v.currentTime; T.busy = true; T.busyT = performance.now();
+    // instant réel de capture (si le navigateur le donne) : l'ictus est daté au plus juste
+    const ts = meta && meta.captureTime > 0 && meta.captureTime <= performance.now() ? meta.captureTime : performance.now();
+    const w = 640, h = Math.round(640 * v.videoHeight / v.videoWidth);
+    createImageBitmap(v, { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' })
+      .then(bmp => { if (!T.running || !T.worker) { bmp.close(); T.busy = false; return; } T.worker.postMessage({ t: 'f', bmp, ts }, [bmp]); })
+      .catch(() => { T.busy = false; });
+  } else if (T.busy && performance.now() - T.busyT > 6000) T.busy = false;   // filet de sécurité (worker bloqué) : jamais de file d'attente
+  'requestVideoFrameCallback' in v ? v.requestVideoFrameCallback(loopWorker) : requestAnimationFrame(() => loopWorker());
 }
 export function stopCamera() {
   T.running = false;
+  if (T.worker) { try { T.worker.terminate(); } catch (_) { } T.worker = null; }
   if (T.stream) T.stream.getTracks().forEach(t => t.stop());
   T.stream = null; T.hands = null; T.pose = null; S.mode = 'touch'; $('cam').classList.remove('on'); $('bCam').textContent = 'Démarrer la caméra';
 }

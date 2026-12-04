@@ -15,6 +15,11 @@ html = html.replace(hook, 'return window.__ep={beat:$,sections:s,update:nt,S:r,'
 // 2 bis) gestes des musiciens et bras du chef : crochets optionnels (comportement d'origine si absents)
 const PATCHES = [
   ['we.set(.035*Ve*H.amp*Xe+.02,.03*ut*H.amp*Xe,.02*ut*H.amp*Xe)', '(window.__mAnim?window.__mAnim(we,H,D):we.set(.035*Ve*H.amp*Xe+.02,.03*ut*H.amp*Xe,.02*ut*H.amp*Xe))'],
+  // musiciens qui disparaissaient selon la vue : la sphère englobante de chaque groupe d'instances était
+  // calculée au premier rendu, quand les avatars étaient encore tous empilés à l'origine → recalcul une
+  // fois l'orchestre placé ; le chef (squelette animé par vos mains) n'est jamais masqué
+  ['window.__musReady=T.length;', 'Oe.forEach(Z=>{Z.im.boundingSphere=null,Z.im.boundingBox=null}),window.__musReady=T.length;'],
+  ['Ue.position.set(-11.5,mt+.25,0),Ue.rotation.y=-Math.PI/2,St.add(Ue)', 'Ue.position.set(-11.5,mt+.25,0),Ue.rotation.y=-Math.PI/2,Ue.traverse(o=>{o.isMesh&&(o.frustumCulled=!1)}),St.add(Ue)'],
   ['let tt=Math.sin(D*Math.PI+H.phase*.3)*.2;', 'let tt=window.__mBow?window.__mBow(H,D):Math.sin(D*Math.PI+H.phase*.3)*.2;'],
   ['if(!mn&&vn===-2)return;', 'if(!mn&&vn===-2&&!window.__mCondLive)return;'],
   ['for(let[ue,pe]of[["r",w],["l",N]])', 'window.__mCond&&window.__mCond(g,Xe,tt,Gt,w,N,mn);for(let[ue,pe]of[["r",w],["l",N]])']

@@ -140,7 +140,8 @@ function governor(dt) {
   if (GOV.t < 2.5) return;
   const avg = GOV.acc / GOV.n; GOV.acc = GOV.n = GOV.t = 0;
   const q = (document.getElementById('qual') || {}).textContent || '';
-  if (avg > .024 && performance.now() - GOV.down > 5000 && !/Fluide/i.test(q)) {
+  // caméra active : la détection partage le GPU → on vise ~50 i/s pour garder de la marge
+  if (avg > (S.mode === 'camera' ? .02 : .024) && performance.now() - GOV.down > 5000 && !/Fluide/i.test(q)) {
     GOV.down = performance.now(); window.__q(/Ultra/i.test(q) ? 'haute' : 'fluide'); toast('Rendu allégé pour garder l’orchestre fluide.');
   }
 }
