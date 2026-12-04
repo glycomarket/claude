@@ -1,0 +1,24 @@
+PHILHARMONIE DE NOËL — jouer sur votre ordinateur
+=================================================
+
+LE PLUS SIMPLE : double-cliquez sur « Philharmonie-de-Noel.html »
+  → le jeu s'ouvre dans votre navigateur (Chrome ou Edge recommandés).
+  Tout est dans ce seul fichier : code, musiques, partition.
+  Une connexion Internet est nécessaire (Three.js, polices et détection des mains se chargent en ligne).
+
+  Webcam : la direction à la caméra fonctionne dans Chrome/Edge ; si la caméra est refusée,
+  utilisez la méthode « serveur local » ci-dessous.
+
+VERSION « DÉVELOPPEUR » (dossier philharmonie-de-noel/) :
+  1. Ouvrez un terminal dans ce dossier.
+  2. Lancez :  python3 -m http.server 8765     (Windows : python -m http.server 8765)
+  3. Ouvrez http://localhost:8765/
+  (Double-cliquer sur son index.html ne marche pas : les modules JavaScript exigent un serveur.)
+
+Commandes : souris/doigt = baguette · 1 2 3 4 = solo · 0 = Tutti · V = vue · P = partition · M = réglages.
+
+MAESTRO (fichier principal « Maestro-Philharmonie.html » / index.html) :
+  J = battre un temps au clavier · T = battue par temps ↔ à la mesure · Échap = programme.
+  Battue « par temps » : un geste par temps. « À la mesure » : un geste par mesure (3 en valse, 4 sinon).
+  Seul en scène, la lumière se règle toute seule sur la musique (nuance, coupure, final) ;
+  dès qu'un ingénieur lumière est connecté, il reprend la main.
