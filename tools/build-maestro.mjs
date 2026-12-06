@@ -24,6 +24,10 @@ const PATCHES = [
   // pause sous le menu plein écran (window.__pause3d), bouton Qualité qui parcourt les 4 niveaux
   ['fluide:{label:"Fluide",pr:()=>Math.min(devicePixelRatio,1.25),ao:!1,shadow:1024}}', 'fluide:{label:"Fluide",pr:()=>Math.min(devicePixelRatio,1.25),ao:!1,shadow:1024},eco:{label:"Éco",pr:()=>Math.min(devicePixelRatio,1.25)*(window.__ecoScale||.8),ao:!1,shadow:1024,sharp:.55}}'],
   ['Al=["ultra","haute","fluide"]', 'Al=["ultra","haute","fluide","eco"]'],
+  // fluidité (tous appareils, surtout portables et puces graphiques intégrées) : pas de conservation forcée de
+  // chaque image (la photo 4K lit l'image juste après l'avoir dessinée), MSAA 2× sur téléphone/tablette
+  ['Kt=new Ua({antialias:!1,powerPreference:"high-performance",preserveDrawingBuffer:!0})', 'Kt=new Ua({antialias:!1,powerPreference:"high-performance",preserveDrawingBuffer:!1})'],
+  ['rM=new en(Fn(),Bn(),{type:gn,samples:4})', 'rM=new en(Fn(),Bn(),{type:gn,samples:Xu?2:4})'],
   // passe finale : renforcement de netteté adaptatif (le rendu Éco, calculé en définition réduite puis agrandi
   // par le navigateur, retrouve son piqué) ; niveau courant exposé (window.__qLevel) et libellé traduisible
   ['uniforms:{tDiffuse:{value:null},time:{value:0},grain:{value:.022}}', 'uniforms:{tDiffuse:{value:null},time:{value:0},grain:{value:.022},sharp:{value:0}}'],
@@ -34,8 +38,8 @@ const PATCHES = [
   ['document.getElementById("qual").textContent=e.label', 'document.getElementById("qual").textContent=window.__qLabel?window.__qLabel(i,e.label):e.label'],
   ['++El>25&&Os!=="fluide"&&', '++El>25&&Os!=="eco"&&'],
   ['Fs(Al[(Al.indexOf(Os)+1)%3])', 'Fs(Al[(Al.indexOf(Os)+1)%4])'],
-  ['!(Gn<=0)&&(Gn--,', '!(Gn<=0||window.__pause3d)&&(Gn--,'],
-  ['wl.uniforms.time.value=i%1e3/1e3,di.render()', 'wl.uniforms.time.value=i%1e3/1e3,Kt.shadowMap.autoUpdate=Os!=="eco",Os==="eco"&&(Kt.shadowMap.needsUpdate=(window.__sf=(window.__sf|0)+1)%3===0),di.render()'],
+  ['!(Gn<=0)&&(Gn--,', '!(Gn<=0||window.__pause3d||window.__fcap&&i-(window.__lr||0)<window.__fcap)&&(window.__lr=i,Gn--,'],
+  ['wl.uniforms.time.value=i%1e3/1e3,di.render()', 'wl.uniforms.time.value=i%1e3/1e3,Kt.shadowMap.autoUpdate=Os!=="eco",Os==="eco"&&(Kt.shadowMap.needsUpdate=(window.__sf=(window.__sf|0)+1)%(window.__shadowEvery||3)===0),di.render()'],
   ['let tt=Math.sin(D*Math.PI+H.phase*.3)*.2;', 'let tt=window.__mBow?window.__mBow(H,D):Math.sin(D*Math.PI+H.phase*.3)*.2;'],
   ['if(!mn&&vn===-2)return;', 'if(!mn&&vn===-2&&!window.__mCondLive)return;'],
   ['for(let[ue,pe]of[["r",w],["l",N]])', 'window.__mCond&&window.__mCond(g,Xe,tt,Gt,w,N,mn);for(let[ue,pe]of[["r",w],["l",N]])']

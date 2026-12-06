@@ -12,6 +12,7 @@
    ===================================================================== */
 import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, nowS, toast, on, URLQ } from '../js/core.js';
 import { L, LANG } from '../js/i18n.js';
+import { MOBILE } from '../js/device.js';
 import { PIECES, asset } from '../js/pieces.js';
 import { heardClock } from '../js/audio.js';
 import { A, initAudio, loadMix, loadStems, startPlaying, aPause, ictus, tempoStep, beatIndex, currentBPM, resetMusic, resetScore, applySection, buildScore, musicPhase, meter, barLen, readBands, setBeatMode, beatModeDefault } from '../js/audio.js';
@@ -48,7 +49,9 @@ function begin(kind, opts = {}) {
   // fluidité : la maquette démarre en « Ultra 4K » (jusqu'à 3× la définition de l'écran) ; pour diriger
   // on passe en « Haute » (même rendu, définition native), et en « Fluide » sur petite machine avec caméra
   // avec la caméra, la détection partage le GPU : départ en « Fluide » (le gouverneur descend en « Éco » si besoin)
-  if (DISPLAY !== 'console' && !URLQ.get('q') && !S.started) { try { window.__q && window.__q(kind === 'cam' ? 'fluide' : 'haute'); } catch (_) { } }
+  if (DISPLAY !== 'console' && !URLQ.get('q') && !S.started && !MOBILE) { try { window.__q && window.__q(kind === 'cam' ? 'fluide' : 'haute'); } catch (_) { } }
+  // téléphone / tablette : plein écran et paysage (là où le navigateur le permet)
+  if (MOBILE && !S.started) { try { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen({ navigationUI: 'hide' }); p && p.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { })).catch(() => { }); } catch (_) { } }
   S.started = true; if (S.phase !== 'playing') { S.lastIctus = nowS(); S.ignoreGap = true; } S.auto = kind === 'auto'; S.remote = S.role === 'regie';
   $('mModal').hidden = true; ui.hideStart && ui.hideStart();
   applyRoleUI();
@@ -163,12 +166,15 @@ function governor(dt) {
   GOV.acc += dt; GOV.n++; GOV.t += dt;
   if (GOV.t < 1.5) return;
   const avg = GOV.acc / GOV.n; GOV.acc = GOV.n = GOV.t = 0;
-  const lvl = curQ(), budget = S.mode === 'camera' ? .019 : .022, t = performance.now();     // ≈ 52 / 45 images par seconde
+  const lvl = curQ(), budget = MOBILE ? .024 : S.mode === 'camera' ? .019 : .022, t = performance.now();     // ≈ 52 / 45 images par seconde
   // « Éco » à définition dynamique : la définition remonte par paliers tant que l'image reste fluide
   // (jamais au-dessus du palier qui a déjà ramé), et redescend si elle ralentit → le plus net possible
   if (lvl === 3) {
+    if (window.__fcap) return;                 // déjà plafonné à 30 i/s : rien de plus à régler
     const sc = window.__ecoScale || .8;
     if (avg > budget && sc > .62 && t - GOV.down > 3000) { GOV.cap = sc; window.__ecoScale = +(sc - .1).toFixed(2); GOV.down = t; window.__q('eco'); }
+    // dernier recours : 30 images par seconde RÉGULIÈRES (bien plus fluide à l'œil que 35-45 irrégulières)
+    else if (avg > budget * 1.15 && sc <= .62 && t - GOV.down > 3000) { window.__fcap = 1000 / 30 - 2; GOV.down = t; toast(L('Rendu à 30 images/s régulières pour rester fluide.', 'Rendering at a steady 30 fps to stay smooth.'), 2500); }
     else if (avg < .0175 && sc < Math.min(1, (GOV.cap || 1.1) - .1) && t - GOV.down > 6000) { window.__ecoScale = +Math.min(1, sc + .1).toFixed(2); GOV.down = t; window.__q('eco'); }
     return;
   }
@@ -239,11 +245,13 @@ onNet('open', () => { if (S.role === 'regie') bc && bc.postMessage({ t: 'hello',
 /* ---------- démarrage de la couche ---------- */
 installAnimation();
 buildScore();
-ui = buildUI({ embed: EMBED, startMode: URLQ.get('mode') === 'mouse' ? 'mouse' : 'cam', begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
+ui = buildUI({ embed: EMBED, mobile: MOBILE, startMode: URLQ.get('mode') === 'mouse' || (MOBILE && URLQ.get('mode') !== 'cam') ? 'mouse' : 'cam', begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
 if (!S.beatMode) S.beatMode = beatModeDefault(); ui.syncBeatMode(); applyRoleUI();
 translateMaquette();
 // la maquette s'ouvre en « Ultra 4K » (jusqu'à 3× la définition de l'écran) : « Haute » dès le chargement
-if (DISPLAY !== 'console' && !URLQ.get('q')) { try { window.__q && window.__q('haute'); } catch (_) { } }
+// téléphone / tablette : profil allégé d'emblée (Éco à 90 % de définition, ajustée ensuite ; ombres une image sur six)
+if (MOBILE) { document.body.classList.add('m-mobile'); window.__ecoScale = .9; window.__shadowEvery = 6; }
+if (DISPLAY !== 'console' && !URLQ.get('q')) { try { window.__q && window.__q(MOBILE ? 'eco' : 'haute'); } catch (_) { } }
 if (URLQ.get('room') && S.role !== 'solo') (URLQ.get('host') === '1' ? hostRoom : joinRoom)(S.role, URLQ.get('room')).catch(() => { });
 addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;

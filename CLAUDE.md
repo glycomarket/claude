@@ -15,6 +15,8 @@
   `battue=temps|mesure`, `niveau=debutant|musicien|maestro`, `lang`, `room`/`host`, `twoscreens`, `display=console`, `q`.
 - Qualité : 4 niveaux (`ultra`, `haute`, `fluide`, `eco`) ; `eco` = définition dynamique (`window.__ecoScale`)
   + netteté dans la passe finale ; gouverneur d'images dans `maestro/addon.js`.
+- Téléphone / tablette (`js/device.js`, `?mobile=1|0`) : profil `m-mobile` — Éco à 90 % ajusté en direct, ombres
+  une image sur six, MSAA 2×, plafond 30 i/s en dernier recours (`window.__fcap`), direction au doigt, interface compacte.
 
 Jeu de direction d'orchestre en Three.js (r160, modules ES via import map) : l'utilisateur bat la
 mesure (doigt, souris, clavier ou webcam MediaPipe), l'orchestre suit tempo, nuance et pupitre solo.

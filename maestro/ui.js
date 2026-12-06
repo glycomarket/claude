@@ -72,6 +72,28 @@ const CSS = `
 .mLang{position:absolute;right:0;top:0;display:flex;gap:4px}.mLang button{display:block!important;min-width:38px;min-height:30px;border-radius:8px;border:1px solid var(--m-line);background:rgba(0,0,0,.35);color:var(--m-mute);font:600 11px Inter,sans-serif;letter-spacing:.12em;cursor:pointer}.mLang button.on{color:#1b1206;background:var(--m-gold);border-color:var(--m-gold)}
 #mPage,.mStartCard{position:relative}
 #mEnd .grade{font:500 64px/1 'Cormorant Garamond',serif;color:var(--m-gold);margin:4px 0 2px}#mEnd .rec{font:600 11px Inter,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:#7fd18c;min-height:14px;margin-bottom:10px}
+/* ---------- téléphone / tablette ---------- */
+#mView,#mRotate{display:none}body.m-mobile #mStart .hint{display:none}
+body.m-mobile .head,body.m-mobile #ui{display:none!important}body.m-mobile #view{bottom:0!important}
+body.m-mobile #mDock{top:max(6px,env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right));gap:6px}
+body.m-mobile #mHud{padding:5px 2px}body.m-mobile #mHud>div{padding:0 8px;min-width:0}body.m-mobile #mHud small{font-size:8px;letter-spacing:.1em}
+body.m-mobile #mHud b{font-size:13px}body.m-mobile #mHud i{font-size:17px}
+body.m-mobile #mHud>div:nth-child(4),body.m-mobile #mHud>div:nth-child(5),body.m-mobile #mHud>div:nth-child(6){display:none}
+body.m-mobile #mOpen{padding:0 12px;font-size:10px}
+body.m-mobile #mChips{top:auto;right:auto;left:max(6px,env(safe-area-inset-left));bottom:max(6px,env(safe-area-inset-bottom));max-width:52vw;overflow-x:auto;scrollbar-width:none}
+body.m-mobile #mChips button{min-height:36px;padding:0 11px;font-size:12px;white-space:nowrap}
+body.m-mobile #mPad{right:max(8px,env(safe-area-inset-right));top:auto;bottom:max(8px,env(safe-area-inset-bottom));width:44vw;height:62vh;border-radius:18px}
+body.m-mobile #mView{display:block;position:fixed;z-index:39;left:max(6px,env(safe-area-inset-left));bottom:calc(max(6px,env(safe-area-inset-bottom)) + 50px);min-height:36px;padding:0 14px;border:1px solid var(--m-line);color:var(--m-ink);font:500 12px Inter,sans-serif}
+body.m-mobile #cam{width:128px;height:96px;left:max(6px,env(safe-area-inset-left));top:max(6px,env(safe-area-inset-top))}
+body.m-mobile #mToast{bottom:auto;top:92px;font-size:13px;padding:9px 14px}
+body.m-mobile #mStart{padding:8px;overflow:auto;place-items:start center}body.m-mobile #mStart .card{padding:44px 16px 16px;margin:auto 0}
+body.m-mobile #mStart h2{font-size:28px}body.m-mobile #mStart .mSeg button{min-height:34px;font-size:12px}body.m-mobile #mStart .mCTA{margin-top:12px;min-height:50px}
+body.m-mobile #mEnd .card{padding:20px 16px}body.m-mobile #mEnd h2{font-size:44px}body.m-mobile #mEnd .grade{font-size:44px}
+@media (max-height:500px){body.m-mobile #mStart .card{padding:34px 14px 10px;width:min(640px,100%)}body.m-mobile #mStart .comp,body.m-mobile #mStart .who,body.m-mobile #mStart .mSeg button small,body.m-mobile #mStart .mSegLbl span{display:none}
+  body.m-mobile #mStart h2{font-size:22px;margin:4px 0 2px}body.m-mobile #mStart .mSegLbl{margin:6px 2px 0}body.m-mobile #mStart .mSeg{margin-top:4px}body.m-mobile #mStart .mSeg button{min-height:30px;padding:3px}
+  body.m-mobile #mStart .mCTA{margin-top:10px;min-height:42px}body.m-mobile #mStart .hint{margin-top:6px}body.m-mobile #mStart .mLang{top:8px;right:8px}body.m-mobile #mStart .mLang button{min-height:24px}}
+@media (orientation:portrait){body.m-mobile #mRotate{display:block;position:fixed;z-index:61;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));padding:10px 14px;border-radius:12px;background:rgba(12,10,12,.9);border:1px solid var(--m-line);color:var(--m-gold);font:500 13px Inter,sans-serif;text-align:center}
+  body.m-mobile #mPad{width:auto;left:12px;right:12px;height:38vh;bottom:64px}body.m-mobile #mChips{max-width:none;right:6px;bottom:auto;top:58px}body.m-mobile #mView{bottom:auto;top:102px}}
 /* ---------- interface selon le rôle ---------- */
 body.m-cond #console{display:none!important}
 body.m-regie #mChips,body.m-regie #mPad{display:none!important}
@@ -134,6 +156,7 @@ const beatSeg = id => `<div class="mSegLbl">${L('Battue', 'Beating')} <span>${L(
           <div class="mSeg" id="${id}"><button data-bm="temps">${L('Par temps', 'In beats')}<small>${L('un geste = un temps', 'one gesture = one beat')}</small></button><button data-bm="mesure">${L('À la mesure', 'In bars')}<small>${L(`un geste = une mesure (${meter()} temps)`, `one gesture = one bar (${meter()} beats)`)}</small></button></div>`;
 
 export function buildUI(api) {
+  const MOUSE = api.mobile ? L('Doigt · écran tactile', 'Finger · touchscreen') : L('Souris &amp; clavier', 'Mouse &amp; keyboard');
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const box = document.createElement('div');
   box.innerHTML = `
@@ -141,7 +164,9 @@ export function buildUI(api) {
     <div id="netStatus" hidden></div><button id="mOpen" title="${L('Programme (Échap)', 'Programme (Esc)')}">${L('Programme', 'Programme')}</button></div>
   <div id="mChips" class="mg"></div>
   <canvas id="mGuide"></canvas>
-  <div id="mPad" hidden><span>${L('Zone de battue · touche J', 'Beating zone · J key')}</span></div>
+  <div id="mPad" hidden><span>${api.mobile ? L('Battez ici avec le doigt', 'Beat here with your finger') : L('Zone de battue · touche J', 'Beating zone · J key')}</span></div>
+  <button id="mView" class="mg" title="${L('Changer de vue', 'Change view')}">${L('Vue', 'View')}</button>
+  <div id="mRotate">${L('Tournez le téléphone à l’horizontale pour plus de confort', 'Turn your phone sideways for a better view')}</div>
   <div id="cam" class="mg"><canvas id="camCanvas" width="400" height="300"></canvas></div><button id="bCam" hidden></button>
   <div id="mToast" class="mg"></div>
   <div id="mModal"><div id="mPage">
@@ -152,7 +177,7 @@ export function buildUI(api) {
         <div class="mBox" id="mStemsBox"><label><span style="flex:1">${L('Pistes séparées par instrument', 'Separate tracks per instrument')} <small style="display:block;color:var(--m-mute)" id="mStemsInfo">${L('Chargez un MP3 par instrument : chaque pupitre devient isolable à 100 %.', 'Load one MP3 per instrument: every section can then be 100 % isolated.')}</small></span><span class="mBtn" style="display:inline-flex;align-items:center">${L('Choisir…', 'Choose…')}</span><input id="mStems" type="file" accept="audio/*" multiple hidden></label></div>
       </section>
       <section><div class="mRule">${L('Votre rôle', 'Your role')}</div><div class="mRoles" id="mRoles"></div>
-        <div id="mDirBox"><div class="mSeg" id="mMode"><button data-dm="cam" class="on">${L('Caméra · deux mains', 'Camera · both hands')}</button><button data-dm="mouse">${L('Souris &amp; clavier', 'Mouse &amp; keyboard')}</button></div>
+        <div id="mDirBox"><div class="mSeg" id="mMode"><button data-dm="cam" class="on">${L('Caméra · deux mains', 'Camera · both hands')}</button><button data-dm="mouse">${MOUSE}</button></div>
           ${beatSeg('mBeat')}
           ${levelSeg('mLevel')}</div>
         <div class="mBox" id="mNet" hidden><div class="mNetRow"><input id="roomCode" placeholder="MAES-4281" maxlength="9" autocomplete="off" spellcheck="false"><button class="mBtn" id="mCreate">${L('Créer la salle', 'Create room')}</button><button class="mBtn" id="mJoin">${L('Rejoindre', 'Join')}</button><button class="mBtn" id="mCopy" title="${L('Copier le code', 'Copy code')}">⧉</button></div>
@@ -169,7 +194,7 @@ export function buildUI(api) {
     <div class="comp">${PIECE.composer || ''}</div><h2>${PIECE.title}</h2><div class="who" id="sWho"></div>
     <div id="sDir">${beatSeg('sBeat')}
       <div class="mSegLbl">${L('Direction', 'Conducting with')}</div>
-      <div class="mSeg" id="sMode"><button data-dm="cam">${L('Caméra · deux mains', 'Camera · both hands')}</button><button data-dm="mouse">${L('Souris &amp; clavier', 'Mouse &amp; keyboard')}</button></div>
+      <div class="mSeg" id="sMode"><button data-dm="cam">${L('Caméra · deux mains', 'Camera · both hands')}</button><button data-dm="mouse">${MOUSE}</button></div>
       ${levelSeg('sLevel')}</div>
     <button class="mCTA" id="sGo"></button>
     <div class="hint" id="sHint"></div>
@@ -186,7 +211,12 @@ export function buildUI(api) {
   document.querySelectorAll('#mPieces button').forEach(b => b.onclick = () => { if (b.dataset.piece === PIECE.id) return; const u = new URL(location.href); u.searchParams.set('piece', b.dataset.piece); u.searchParams.set('role', S.role); if (NET.code) { u.searchParams.set('room', NET.code); u.searchParams.set('host', NET.host ? '1' : '0'); } location.href = u.toString(); });
   // ---------- rôles ----------
   $('mRoles').innerHTML = Object.entries(ROLE_INFO).map(([k, r]) => `<button class="mTicket" data-role="${k}"><span class="ic">${SVG[k]}</span><b>${r.t}</b><small>${r.d}</small></button>`).join('');
-  let mode = 'cam';
+  let mode = api.startMode || 'cam';
+  document.querySelectorAll('#mMode button').forEach(x => x.classList.toggle('on', x.dataset.dm === mode));
+  // téléphone : les vues de la maquette (barre du bas masquée) défilent avec un seul bouton
+  const VIEWS = ['chef', 'scene', 'parterre', 'violon', 'cuivres', 'balcon'];
+  let vi = 0;
+  $('mView').onclick = () => { vi = (vi + 1) % VIEWS.length; const b = document.querySelector(`[data-view="${VIEWS[vi]}"]`); if (b) b.click(); };
   const CTA = { solo: L('Lever la baguette', 'Raise the baton'), chef: L('Lever la baguette', 'Raise the baton'), regie: L('Prendre la régie', 'Take the lighting desk'), listen: L('Entrer dans la salle', 'Enter the hall') };
   const setRole = r => {
     S.role = r; document.querySelectorAll('#mRoles .mTicket').forEach(b => b.classList.toggle('on', b.dataset.role === r));
@@ -307,7 +337,8 @@ export function buildUI(api) {
     // l'orchestre (un éclat à chaque temps battu) pour caler le geste
     timing(now, W, H) {
       const ui = document.getElementById('ui'), base = ui && !document.body.classList.contains('m-salle') ? ui.offsetHeight : 0;
-      const bw = Math.min(320, W * .5), bh = 30, x0 = (W - bw) / 2, y0 = H - base - (S.mode === 'camera' ? 104 : 52), cx = x0 + bw / 2, half = bw / 2 - 10, SC = 250;
+      const mob = document.body.classList.contains('m-mobile');
+      const bw = Math.min(320, W * (mob ? .42 : .5)), bh = mob ? 24 : 30, x0 = (W - bw) / 2 + (mob ? -W * .06 : 0), y0 = mob ? 58 : H - base - (S.mode === 'camera' ? 104 : 52), cx = x0 + bw / 2, half = bw / 2 - 10, SC = 250;
       g.save();
       g.fillStyle = 'rgba(12,10,12,.72)'; g.beginPath(); g.roundRect(x0 - 40, y0, bw + 40, bh, 10); g.fill();
       const w = lvl().win, band = (ms, col) => { const d = Math.min(1, ms / SC) * half; g.fillStyle = col; g.fillRect(cx - d, y0 + 6, d * 2, bh - 12); };

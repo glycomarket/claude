@@ -31,3 +31,8 @@ LANGUE, NIVEAU, QUALITÉ :
   Bande de timing en bas : vos gestes en avance (gauche) ou en retard (droite) ; le point doré pulse sur les temps.
   Qualité : Ultra 4K > Haute > Fluide > Éco. En Éco, la définition s'ajuste toute seule (aussi nette que la
   machine le permet) et une passe de netteté compense l'agrandissement ; lumières, bloom et couleurs restent identiques.
+
+TÉLÉPHONE / TABLETTE :
+  Le jeu détecte le téléphone et passe en profil mobile : rendu « Éco » ajusté en direct, direction au doigt
+  (zone dorée à droite), bouton « Vue » pour changer de point de vue, plein écran en paysage.
+  Pour forcer : ?mobile=1 (ou ?mobile=0 pour le profil ordinateur).

@@ -16,6 +16,7 @@
 import { $, S, SECTIONS, SEC_NAME, clamp, lerp, toast, on } from './core.js';
 import { ictus } from './audio.js';
 import { L } from './i18n.js';
+import { MOBILE } from './device.js';
 
 const QS = new URLSearchParams(location.search);
 const MP = QS.get('mpbase') || 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
@@ -124,7 +125,7 @@ export async function startCamera() {
   if (S.mode === 'camera') { stopCamera(); return; }
   $('bCam').textContent = L('Ouverture de la caméra…', 'Opening camera…');
   try {
-    T.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 60, min: 24 }, facingMode: 'user' }, audio: false });
+    T.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: MOBILE ? 640 : 960 }, height: { ideal: MOBILE ? 360 : 540 }, frameRate: { ideal: MOBILE ? 30 : 60, min: 20 }, facingMode: 'user' }, audio: false });
   } catch (err) {
     $('bCam').textContent = L('Démarrer la caméra', 'Start camera');
     toast(L('La caméra est bloquée ici. Autorisez-la dans la barre d’adresse, ou ouvrez la version téléchargée ; souris, doigt et clavier fonctionnent partout.', 'The camera is blocked here. Allow it in the address bar, or open the downloaded version; mouse, touch and keyboard work everywhere.'), 7000);
@@ -162,7 +163,7 @@ function loopWorker(now, meta) {
     T.lastVT = v.currentTime; T.busy = true; T.busyT = performance.now();
     // instant réel de capture (si le navigateur le donne) : l'ictus est daté au plus juste
     const ts = meta && meta.captureTime > 0 && meta.captureTime <= performance.now() ? meta.captureTime : performance.now();
-    const w = 640, h = Math.round(640 * v.videoHeight / v.videoWidth);
+    const w = MOBILE ? 480 : 640, h = Math.round(w * v.videoHeight / v.videoWidth);   // téléphone : image plus petite, détection plus rapide
     createImageBitmap(v, { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' })
       .then(bmp => { if (!T.running || !T.worker) { bmp.close(); T.busy = false; return; } T.worker.postMessage({ t: 'f', bmp, ts }, [bmp]); })
       .catch(() => { T.busy = false; });
