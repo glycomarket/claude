@@ -22,7 +22,7 @@ const PATCHES = [
   ['Ue.position.set(-11.5,mt+.25,0),Ue.rotation.y=-Math.PI/2,St.add(Ue)', 'Ue.position.set(-11.5,mt+.25,0),Ue.rotation.y=-Math.PI/2,Ue.traverse(o=>{o.isMesh&&(o.frustumCulled=!1)}),St.add(Ue)'],
   // fluidité : niveau « Éco » (définition ×0,8, ombres 512 recalculées une image sur deux), rendu 3D en
   // pause sous le menu plein écran (window.__pause3d), bouton Qualité qui parcourt les 4 niveaux
-  ['fluide:{label:"Fluide",pr:()=>Math.min(devicePixelRatio,1.25),ao:!1,shadow:1024}}', 'fluide:{label:"Fluide",pr:()=>Math.min(devicePixelRatio,1.25),ao:!1,shadow:1024},eco:{label:"Éco",pr:()=>Math.min(devicePixelRatio,1.25)*(window.__ecoScale||.8),ao:!1,shadow:1024,sharp:.55}}'],
+  ['fluide:{label:"Fluide",pr:()=>Math.min(devicePixelRatio,1.25),ao:!1,shadow:1024}}', 'fluide:{label:"Fluide",pr:()=>Math.min(devicePixelRatio,1.25),ao:!1,shadow:1024},eco:{label:"Éco",pr:()=>Math.min(devicePixelRatio,window.__ecoMax||1.25)*(window.__ecoScale||.8),ao:!1,shadow:1024,sharp:.55}}'],
   ['Al=["ultra","haute","fluide"]', 'Al=["ultra","haute","fluide","eco"]'],
   // fluidité (tous appareils, surtout portables et puces graphiques intégrées) : pas de conservation forcée de
   // chaque image (la photo 4K lit l'image juste après l'avoir dessinée), MSAA 2× sur téléphone/tablette
@@ -34,7 +34,7 @@ const PATCHES = [
   ['uniform sampler2D tDiffuse; uniform float time; uniform float grain;', 'uniform sampler2D tDiffuse; uniform float time; uniform float grain; uniform float sharp;'],
   ['vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);',
    'vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);\n      if (sharp > 0.0) { vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0)); vec3 nb = 0.25 * (texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb); vec3 dlt = c - nb; float amt = sharp * (1.0 - smoothstep(0.08, 0.35, max(max(abs(dlt.r), abs(dlt.g)), abs(dlt.b)))); c = clamp(c + dlt * amt * 2.0, 0.0, 1.0); }'],
-  ['function Fs(i){Os=i;let e=sM[i],t=e.pr();', 'function Fs(i){Os=i;window.__qLevel=i;let e=sM[i],t=e.pr();wl.uniforms.sharp&&(wl.uniforms.sharp.value=(e.sharp||0)*(window.__sharpOff?0:1));'],
+  ['function Fs(i){Os=i;let e=sM[i],t=e.pr();', 'function Fs(i){Os=i;window.__qLevel=i;let e=sM[i],t=e.pr();wl.uniforms.sharp&&(wl.uniforms.sharp.value=(e.sharp||0)*(window.__sharpOff?0:1)*(t<devicePixelRatio*.95?1:.35));'],
   ['document.getElementById("qual").textContent=e.label', 'document.getElementById("qual").textContent=window.__qLabel?window.__qLabel(i,e.label):e.label'],
   ['++El>25&&Os!=="fluide"&&', '++El>25&&Os!=="eco"&&'],
   ['Fs(Al[(Al.indexOf(Os)+1)%3])', 'Fs(Al[(Al.indexOf(Os)+1)%4])'],

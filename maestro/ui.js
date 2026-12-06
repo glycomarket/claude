@@ -73,7 +73,7 @@ const CSS = `
 #mPage,.mStartCard{position:relative}
 #mEnd .grade{font:500 64px/1 'Cormorant Garamond',serif;color:var(--m-gold);margin:4px 0 2px}#mEnd .rec{font:600 11px Inter,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:#7fd18c;min-height:14px;margin-bottom:10px}
 /* ---------- téléphone / tablette ---------- */
-#mView,#mRotate{display:none}body.m-mobile #mStart .hint{display:none}
+#mView,#mRotate{display:none}.mPrio{display:none}body.m-mobile .mPrio{display:block}body.m-mobile #mStart .hint{display:none}
 body.m-mobile .head,body.m-mobile #ui{display:none!important}body.m-mobile #view{bottom:0!important}
 body.m-mobile #mDock{top:max(6px,env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right));gap:6px}
 body.m-mobile #mHud{padding:5px 2px}body.m-mobile #mHud>div{padding:0 8px;min-width:0}body.m-mobile #mHud small{font-size:8px;letter-spacing:.1em}
@@ -91,7 +91,7 @@ body.m-mobile #mStart h2{font-size:28px}body.m-mobile #mStart .mSeg button{min-h
 body.m-mobile #mEnd .card{padding:20px 16px}body.m-mobile #mEnd h2{font-size:44px}body.m-mobile #mEnd .grade{font-size:44px}
 @media (max-height:500px){body.m-mobile #mStart .card{padding:34px 14px 10px;width:min(640px,100%)}body.m-mobile #mStart .comp,body.m-mobile #mStart .who,body.m-mobile #mStart .mSeg button small,body.m-mobile #mStart .mSegLbl span{display:none}
   body.m-mobile #mStart h2{font-size:22px;margin:4px 0 2px}body.m-mobile #mStart .mSegLbl{margin:6px 2px 0}body.m-mobile #mStart .mSeg{margin-top:4px}body.m-mobile #mStart .mSeg button{min-height:30px;padding:3px}
-  body.m-mobile #mStart .mCTA{margin-top:10px;min-height:42px}body.m-mobile #mStart .hint{margin-top:6px}body.m-mobile #mStart .mLang{top:8px;right:8px}body.m-mobile #mStart .mLang button{min-height:24px}}
+  body.m-mobile #mStart #sDir,body.m-mobile #mStart .mPrio{display:grid;grid-template-columns:11.5em 1fr;gap:5px 10px;align-items:center;text-align:left}body.m-mobile #mStart #sDir .mSegLbl,body.m-mobile #mStart .mPrio .mSegLbl{margin:0}body.m-mobile #mStart #sDir .mSeg,body.m-mobile #mStart .mPrio .mSeg{margin:0}body.m-mobile #mStart .mPrio{margin-top:5px}body.m-mobile #mStart .mCTA{margin-top:10px;min-height:42px}body.m-mobile #mStart .hint{margin-top:6px}body.m-mobile #mStart .mLang{top:8px;right:8px}body.m-mobile #mStart .mLang button{min-height:24px}}
 @media (orientation:portrait){body.m-mobile #mRotate{display:block;position:fixed;z-index:61;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));padding:10px 14px;border-radius:12px;background:rgba(12,10,12,.9);border:1px solid var(--m-line);color:var(--m-gold);font:500 13px Inter,sans-serif;text-align:center}
   body.m-mobile #mPad{width:auto;left:12px;right:12px;height:38vh;bottom:64px}body.m-mobile #mChips{max-width:none;right:6px;bottom:auto;top:58px}body.m-mobile #mView{bottom:auto;top:102px}}
 /* ---------- interface selon le rôle ---------- */
@@ -151,6 +151,7 @@ const LEVEL_INFO = {
   maestro: [L('Maestro', 'Maestro'), L('exigeant, au cordeau', 'demanding, razor-sharp')]
 };
 const levelSeg = id => `<div class="mSegLbl">${L('Niveau', 'Level')}</div><div class="mSeg" id="${id}">` + Object.entries(LEVEL_INFO).map(([k, [t, d]]) => `<button data-lv="${k}">${t}<small>${d}</small></button>`).join('') + '</div>';
+const prioSeg = id => `<div class="mPrio"><div class="mSegLbl">${L('Image', 'Picture')}</div><div class="mSeg" id="${id}"><button data-pr="fluide">${L('Fluidité', 'Smoothness')}<small>${L('60 images/s', '60 fps')}</small></button><button data-pr="nette">${L('Netteté max', 'Max sharpness')}<small>${L('définition de l’écran, 30 images/s', 'screen resolution, 30 fps')}</small></button></div></div>`;
 const langSwitch = () => `<div class="mLang"><button data-lang="fr" class="${LANG === 'fr' ? 'on' : ''}" title="Français">FR</button><button data-lang="en" class="${LANG === 'en' ? 'on' : ''}" title="English">EN</button></div>`;
 const beatSeg = id => `<div class="mSegLbl">${L('Battue', 'Beating')} <span>${L('touche T pendant le concert', 'T key during the concert')}</span></div>
           <div class="mSeg" id="${id}"><button data-bm="temps">${L('Par temps', 'In beats')}<small>${L('un geste = un temps', 'one gesture = one beat')}</small></button><button data-bm="mesure">${L('À la mesure', 'In bars')}<small>${L(`un geste = une mesure (${meter()} temps)`, `one gesture = one bar (${meter()} beats)`)}</small></button></div>`;
@@ -179,7 +180,8 @@ export function buildUI(api) {
       <section><div class="mRule">${L('Votre rôle', 'Your role')}</div><div class="mRoles" id="mRoles"></div>
         <div id="mDirBox"><div class="mSeg" id="mMode"><button data-dm="cam" class="on">${L('Caméra · deux mains', 'Camera · both hands')}</button><button data-dm="mouse">${MOUSE}</button></div>
           ${beatSeg('mBeat')}
-          ${levelSeg('mLevel')}</div>
+          ${levelSeg('mLevel')}
+          ${prioSeg('mPrio')}</div>
         <div class="mBox" id="mNet" hidden><div class="mNetRow"><input id="roomCode" placeholder="MAES-4281" maxlength="9" autocomplete="off" spellcheck="false"><button class="mBtn" id="mCreate">${L('Créer la salle', 'Create room')}</button><button class="mBtn" id="mJoin">${L('Rejoindre', 'Join')}</button><button class="mBtn" id="mCopy" title="${L('Copier le code', 'Copy code')}">⧉</button></div>
           <p class="mNote">${L('L’un crée la salle, l’autre la rejoint avec le même code. Le chef dirige ; la régie entend l’orchestre le suivre et éclaire la scène. Chacun voit l’autre en direct.', 'One player creates the room, the other joins with the same code. The conductor conducts; the lighting desk hears the orchestra follow and lights the stage. Each sees the other live.')}</p></div>
         <div class="mBox" id="mTwoBox" hidden><label><input type="checkbox" id="mTwo"> <span><b style="font-weight:600">${L('Régie sur deux écrans', 'Two-screen lighting desk')}</b><small style="display:block;color:var(--m-mute)">${L('La console lumière s’ouvre sur le second écran (HDMI), la salle vue depuis la régie reste sur celui-ci.', 'The lighting console opens on the second (HDMI) screen; the hall seen from the booth stays on this one.')}</small></span></label></div>
@@ -196,6 +198,7 @@ export function buildUI(api) {
       <div class="mSegLbl">${L('Direction', 'Conducting with')}</div>
       <div class="mSeg" id="sMode"><button data-dm="cam">${L('Caméra · deux mains', 'Camera · both hands')}</button><button data-dm="mouse">${MOUSE}</button></div>
       ${levelSeg('sLevel')}</div>
+    ${prioSeg('sPrio')}
     <button class="mCTA" id="sGo"></button>
     <div class="hint" id="sHint"></div>
   </div></div>
@@ -263,6 +266,9 @@ export function buildUI(api) {
   const syncLevel = () => document.querySelectorAll('#mLevel button,#sLevel button').forEach(b => b.classList.toggle('on', b.dataset.lv === S.level));
   document.querySelectorAll('#mLevel button,#sLevel button').forEach(b => b.onclick = () => { S.level = b.dataset.lv; try { localStorage.setItem('maestro-level', S.level); } catch (_) { } syncLevel(); });
   syncLevel();
+  const syncPrio = () => document.querySelectorAll('#mPrio button,#sPrio button').forEach(b => b.classList.toggle('on', b.dataset.pr === S.prio));
+  document.querySelectorAll('#mPrio button,#sPrio button').forEach(b => b.onclick = () => { api.setPrio(b.dataset.pr); syncPrio(); });
+  syncPrio();
   $('mGo').onclick = () => {
     if (S.role === 'listen') { S.role = 'solo'; return api.begin('auto'); }
     if (S.role === 'regie') return api.begin('regie', { twoScreens: $('mTwo').checked });
@@ -287,6 +293,7 @@ export function buildUI(api) {
   let hudT = 0;
   return {
     hideStart() { $('mStart').hidden = true; },
+    syncPrio() { document.querySelectorAll('#mPrio button,#sPrio button').forEach(b => b.classList.toggle('on', b.dataset.pr === S.prio)); },
     toggleStart() { if ($('mStart').hidden) { fillStart(); $('mStart').hidden = false; } else $('sGo').click(); },
     syncBeatMode() {
       const m = S.beatMode || 'temps';

@@ -170,11 +170,18 @@ function governor(dt) {
   // « Éco » à définition dynamique : la définition remonte par paliers tant que l'image reste fluide
   // (jamais au-dessus du palier qui a déjà ramé), et redescend si elle ralentit → le plus net possible
   if (lvl === 3) {
-    if (window.__fcap) return;                 // déjà plafonné à 30 i/s : rien de plus à régler
     const sc = window.__ecoScale || .8;
-    if (avg > budget && sc > .62 && t - GOV.down > 3000) { GOV.cap = sc; window.__ecoScale = +(sc - .1).toFixed(2); GOV.down = t; window.__q('eco'); }
+    if (MOBILE && S.prio === 'nette') {        // 30 i/s voulus : la définition monte tant que le rythme tient
+      if (avg > .021 && sc > .3 && t - GOV.down > 2500) { GOV.cap = sc; window.__ecoScale = +Math.max(.3, sc * .88).toFixed(3); GOV.down = t; window.__q('eco'); }
+      else if (avg < .0185 && sc < Math.min(1, (GOV.cap || 9) * .95) && t - GOV.down > 5000) { window.__ecoScale = +Math.min(1, sc * 1.12).toFixed(3); GOV.down = t; window.__q('eco'); }
+      return;
+    }
+    if (window.__fcap) return;                 // déjà plafonné à 30 i/s : rien de plus à régler
+    const lo = MOBILE ? .3 : .62;
+    if (avg > budget && sc > lo && t - GOV.down > 3000) { GOV.cap = sc; window.__ecoScale = +Math.max(lo, sc - (MOBILE ? .08 : .1)).toFixed(3); GOV.down = t; window.__q('eco'); }
+    else if (MOBILE && avg < .0175 && sc < Math.min(1, (GOV.cap || 9) - .05) && t - GOV.down > 6000) { window.__ecoScale = +Math.min(1, sc + .06).toFixed(3); GOV.down = t; window.__q('eco'); }
     // dernier recours : 30 images par seconde RÉGULIÈRES (bien plus fluide à l'œil que 35-45 irrégulières)
-    else if (avg > budget * 1.15 && sc <= .62 && t - GOV.down > 3000) { window.__fcap = 1000 / 30 - 2; GOV.down = t; toast(L('Rendu à 30 images/s régulières pour rester fluide.', 'Rendering at a steady 30 fps to stay smooth.'), 2500); }
+    else if (avg > budget * 1.15 && sc <= lo && t - GOV.down > 3000) { window.__fcap = 1000 / 30 - 2; GOV.down = t; toast(L('Rendu à 30 images/s régulières pour rester fluide.', 'Rendering at a steady 30 fps to stay smooth.'), 2500); }
     else if (avg < .0175 && sc < Math.min(1, (GOV.cap || 1.1) - .1) && t - GOV.down > 6000) { window.__ecoScale = +Math.min(1, sc + .1).toFixed(2); GOV.down = t; window.__q('eco'); }
     return;
   }
@@ -183,6 +190,16 @@ function governor(dt) {
     toast(lvl + 1 === 3 ? L('Rendu « Éco » : priorité à la fluidité.', '“Eco” rendering: smoothness first.') : L('Rendu allégé pour garder l’orchestre fluide.', 'Lighter rendering to keep the orchestra smooth.'), 2500);
   }
 }
+
+/* ---------- priorité (téléphone) : fluidité 60 i/s, ou netteté max à 30 i/s régulières ---------- */
+// Netteté : 30 images/s parfaitement régulières ; le temps gagné sert à monter la définition jusqu'à celle
+// de l'écran (le gouverneur l'ajuste en direct) — l'image la plus fine que le téléphone peut tenir sans à-coups
+function applyPrio() {
+  if (!MOBILE) return;
+  window.__fcap = S.prio === 'nette' ? 1000 / 30 - 2 : 0;
+  GOV.cap = 0; GOV.down = performance.now();
+}
+function setPrio(p) { S.prio = p; try { localStorage.setItem('maestro-prio', p); } catch (_) { } applyPrio(); ui && ui.syncPrio && ui.syncPrio(); }
 
 /* ---------- pupitre (main gauche, boutons, clavier) ---------- */
 export function setSection(sec) {
@@ -245,12 +262,18 @@ onNet('open', () => { if (S.role === 'regie') bc && bc.postMessage({ t: 'hello',
 /* ---------- démarrage de la couche ---------- */
 installAnimation();
 buildScore();
-ui = buildUI({ embed: EMBED, mobile: MOBILE, startMode: URLQ.get('mode') === 'mouse' || (MOBILE && URLQ.get('mode') !== 'cam') ? 'mouse' : 'cam', begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
+S.prio = (() => { let p = URLQ.get('prio'); try { p = p || localStorage.getItem('maestro-prio'); } catch (_) { } return p === 'nette' ? 'nette' : 'fluide'; })();
+ui = buildUI({ embed: EMBED, mobile: MOBILE, setPrio: p => setPrio(p), startMode: URLQ.get('mode') === 'mouse' || (MOBILE && URLQ.get('mode') !== 'cam') ? 'mouse' : 'cam', begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
 if (!S.beatMode) S.beatMode = beatModeDefault(); ui.syncBeatMode(); applyRoleUI();
 translateMaquette();
 // la maquette s'ouvre en « Ultra 4K » (jusqu'à 3× la définition de l'écran) : « Haute » dès le chargement
 // téléphone / tablette : profil allégé d'emblée (Éco à 90 % de définition, ajustée ensuite ; ombres une image sur six)
-if (MOBILE) { document.body.classList.add('m-mobile'); window.__ecoScale = .9; window.__shadowEvery = 6; }
+if (MOBILE) {
+  document.body.classList.add('m-mobile'); window.__shadowEvery = 6;
+  // la définition peut monter jusqu'à celle de l'écran (×2 à ×3 sur téléphone) ; départ ≈ 1,25 px par point
+  window.__ecoMax = Math.min(3, devicePixelRatio || 1); window.__ecoScale = Math.min(1, 1.25 / window.__ecoMax);
+  applyPrio();
+}
 if (DISPLAY !== 'console' && !URLQ.get('q')) { try { window.__q && window.__q(MOBILE ? 'eco' : 'haute'); } catch (_) { } }
 if (URLQ.get('room') && S.role !== 'solo') (URLQ.get('host') === '1' ? hostRoom : joinRoom)(S.role, URLQ.get('room')).catch(() => { });
 addEventListener('keydown', e => {
