@@ -6,7 +6,8 @@
    JetBrains Mono (valeurs) — polices déjà chargées par la maquette.
    ===================================================================== */
 import { S, PIECE, SECTIONS, SEC_NAME, nowS, toast, on } from '../js/core.js';
-import { currentBPM } from '../js/audio.js';
+import { currentBPM, musicPhase, lvl, LEVELS } from '../js/audio.js';
+import { L, LANG, setLang } from '../js/i18n.js';
 import { drawCameraHUD, TRACK } from '../js/tracking.js';
 import { NET } from '../js/network.js';
 import HERO from './hero.jpg';
@@ -67,12 +68,16 @@ const CSS = `
 .mLegend div{text-align:center;padding:12px 8px;border-top:1px solid var(--m-line)}.mLegend b{display:block;font:600 10px Inter,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--m-gold);margin-bottom:4px}.mLegend span{font:italic 500 17px 'Cormorant Garamond',serif;color:#e6d8c3}
 .mStatus{font:400 12px Inter,sans-serif;color:var(--m-mute);text-align:center}
 [hidden]{display:none!important}
+/* ---------- langue, niveau, note finale ---------- */
+.mLang{position:absolute;right:0;top:0;display:flex;gap:4px}.mLang button{display:block!important;min-width:38px;min-height:30px;border-radius:8px;border:1px solid var(--m-line);background:rgba(0,0,0,.35);color:var(--m-mute);font:600 11px Inter,sans-serif;letter-spacing:.12em;cursor:pointer}.mLang button.on{color:#1b1206;background:var(--m-gold);border-color:var(--m-gold)}
+#mPage,.mStartCard{position:relative}
+#mEnd .grade{font:500 64px/1 'Cormorant Garamond',serif;color:var(--m-gold);margin:4px 0 2px}#mEnd .rec{font:600 11px Inter,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:#7fd18c;min-height:14px;margin-bottom:10px}
 /* ---------- interface selon le rôle ---------- */
 body.m-cond #console{display:none!important}
 body.m-regie #mChips,body.m-regie #mPad{display:none!important}
 /* ---------- carte de départ (jeu lancé depuis le site : les choix sont déjà faits) ---------- */
 #mStart{position:fixed;inset:0;z-index:62;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at 50% 45%,rgba(20,12,8,.35),rgba(4,3,5,.86) 75%);color:var(--m-ink);font-family:Inter,system-ui,sans-serif}
-#mStart .card{width:min(560px,100%);padding:30px 30px 24px;text-align:center}
+#mStart .card{position:relative;width:min(600px,100%);padding:54px 30px 24px;text-align:center}#mStart .mLang{right:14px;top:14px}
 #mStart .over{font:600 10.5px Inter,sans-serif;letter-spacing:.28em;text-transform:uppercase;color:var(--m-gold)}
 #mStart .comp{margin-top:16px;font:600 11px Inter,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--m-mute)}
 #mStart h2{font:italic 500 clamp(30px,4.6vw,44px)/1.08 'Cormorant Garamond',serif;margin:6px 0 4px;color:#fff7e6}
@@ -113,54 +118,63 @@ const SVG = {
   listen: '<svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>'
 };
 const ROLE_INFO = {
-  solo: { ic: '🎼', t: 'Diriger', d: 'Seul en scène : vous dirigez, la lumière suit la musique toute seule.' },
-  chef: { ic: '🤝', t: 'Diriger à deux', d: 'Vous êtes le chef ; un ingénieur lumière vous rejoint depuis un autre PC.' },
-  regie: { ic: '💡', t: 'Régie lumière', d: 'Projecteurs, couleurs, effets et écran — sur un ou deux écrans.' },
-  listen: { ic: '🎧', t: 'Écouter', d: 'Installez-vous : l’orchestre joue la partition au tempo écrit.' }
+  solo: { ic: '🎼', t: L('Diriger', 'Conduct'), d: L('Seul en scène : vous dirigez, la lumière suit la musique toute seule.', 'Alone on stage: you conduct, the lights follow the music by themselves.') },
+  chef: { ic: '🤝', t: L('Diriger à deux', 'Conduct as a duo'), d: L('Vous êtes le chef ; un ingénieur lumière vous rejoint depuis un autre PC.', 'You are the conductor; a lighting engineer joins from another PC.') },
+  regie: { ic: '💡', t: L('Régie lumière', 'Lighting desk'), d: L('Projecteurs, couleurs, effets et écran — sur un ou deux écrans.', 'Spotlights, colours, effects and screen — on one or two displays.') },
+  listen: { ic: '🎧', t: L('Écouter', 'Listen'), d: L('Installez-vous : l’orchestre joue la partition au tempo écrit.', 'Sit back: the orchestra plays the score at the written tempo.') }
 };
+const LEVEL_INFO = {
+  debutant: [L('Débutant', 'Beginner'), L('l’orchestre vous attend', 'the orchestra waits for you')],
+  musicien: [L('Musicien', 'Musician'), L('équilibré', 'balanced')],
+  maestro: [L('Maestro', 'Maestro'), L('exigeant, au cordeau', 'demanding, razor-sharp')]
+};
+const levelSeg = id => `<div class="mSegLbl">${L('Niveau', 'Level')}</div><div class="mSeg" id="${id}">` + Object.entries(LEVEL_INFO).map(([k, [t, d]]) => `<button data-lv="${k}">${t}<small>${d}</small></button>`).join('') + '</div>';
+const langSwitch = () => `<div class="mLang"><button data-lang="fr" class="${LANG === 'fr' ? 'on' : ''}" title="Français">FR</button><button data-lang="en" class="${LANG === 'en' ? 'on' : ''}" title="English">EN</button></div>`;
+const beatSeg = id => `<div class="mSegLbl">${L('Battue', 'Beating')} <span>${L('touche T pendant le concert', 'T key during the concert')}</span></div>
+          <div class="mSeg" id="${id}"><button data-bm="temps">${L('Par temps', 'In beats')}<small>${L('un geste = un temps', 'one gesture = one beat')}</small></button><button data-bm="mesure">${L('À la mesure', 'In bars')}<small>${L(`un geste = une mesure (${meter()} temps)`, `one gesture = one bar (${meter()} beats)`)}</small></button></div>`;
 
 export function buildUI(api) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const box = document.createElement('div');
   box.innerHTML = `
-  <div id="mDock"><div id="mHud" class="mg"><div><small>Tempo</small><b id="mTempo">♩ —</b></div><div class="clk" id="mBeatHud" title="Changer de battue (T)"><small>Battue</small><b id="mBeatLbl">temps</b></div><div><small>Nuance</small><i id="mDyn">mf</i></div><div><small>Pupitre</small><b id="mSec">Tutti</b></div><div><small>Orchestre</small><b id="mState">en attente</b></div><div><small>Précision</small><b id="mAcc">—</b></div></div>
-    <div id="netStatus" hidden></div><button id="mOpen" title="Programme (Échap)">Programme</button></div>
+  <div id="mDock"><div id="mHud" class="mg"><div><small>Tempo</small><b id="mTempo">♩ —</b></div><div class="clk" id="mBeatHud" title="${L('Changer de battue (T)', 'Switch beating (T)')}"><small>${L('Battue', 'Beating')}</small><b id="mBeatLbl">—</b></div><div><small>${L('Nuance', 'Dynamics')}</small><i id="mDyn">mf</i></div><div><small>${L('Pupitre', 'Section')}</small><b id="mSec">Tutti</b></div><div><small>${L('Orchestre', 'Orchestra')}</small><b id="mState">—</b></div><div><small>${L('Précision', 'Accuracy')}</small><b id="mAcc">—</b></div><div><small>Score</small><b id="mPts">0</b></div></div>
+    <div id="netStatus" hidden></div><button id="mOpen" title="${L('Programme (Échap)', 'Programme (Esc)')}">${L('Programme', 'Programme')}</button></div>
   <div id="mChips" class="mg"></div>
   <canvas id="mGuide"></canvas>
-  <div id="mPad" hidden><span>Zone de battue · touche J</span></div>
+  <div id="mPad" hidden><span>${L('Zone de battue · touche J', 'Beating zone · J key')}</span></div>
   <div id="cam" class="mg"><canvas id="camCanvas" width="400" height="300"></canvas></div><button id="bCam" hidden></button>
   <div id="mToast" class="mg"></div>
   <div id="mModal"><div id="mPage">
-    <figure class="mHero"><img src="${HERO}" alt="L’orchestre sur la scène du Grand Auditorium"><figcaption class="cap"><span>Grand Auditorium · ce soir</span><b>${PIECE.title}</b></figcaption></figure>
-    <header class="mHead"><div class="over">Philharmonie Luxembourg · Grand Auditorium · Saison 2026/27</div><h1>Maestro</h1><p>Ce soir, l’orchestre est entre vos mains.</p></header>
+    ${langSwitch()}<figure class="mHero"><img src="${HERO}" alt="${L('L’orchestre sur la scène du Grand Auditorium', 'The orchestra on the Grand Auditorium stage')}"><figcaption class="cap"><span>${L('Grand Auditorium · ce soir', 'Grand Auditorium · tonight')}</span><b>${PIECE.title}</b></figcaption></figure>
+    <header class="mHead"><div class="over">${L('Philharmonie Luxembourg · Grand Auditorium · Saison 2026/27', 'Philharmonie Luxembourg · Grand Auditorium · 2026/27 season')}</div><h1>Maestro</h1><p>${L('Ce soir, l’orchestre est entre vos mains.', 'Tonight, the orchestra is in your hands.')}</p></header>
     <div class="mCols">
-      <section><div class="mRule">Programme du soir</div><div class="mProg" id="mPieces"></div>
-        <div class="mBox" id="mStemsBox"><label><span style="flex:1">Pistes séparées par instrument <small style="display:block;color:var(--m-mute)" id="mStemsInfo">Chargez un MP3 par instrument : chaque pupitre devient isolable à 100 %.</small></span><span class="mBtn" style="display:inline-flex;align-items:center">Choisir…</span><input id="mStems" type="file" accept="audio/*" multiple hidden></label></div>
+      <section><div class="mRule">${L('Programme du soir', 'Tonight’s programme')}</div><div class="mProg" id="mPieces"></div>
+        <div class="mBox" id="mStemsBox"><label><span style="flex:1">${L('Pistes séparées par instrument', 'Separate tracks per instrument')} <small style="display:block;color:var(--m-mute)" id="mStemsInfo">${L('Chargez un MP3 par instrument : chaque pupitre devient isolable à 100 %.', 'Load one MP3 per instrument: every section can then be 100 % isolated.')}</small></span><span class="mBtn" style="display:inline-flex;align-items:center">${L('Choisir…', 'Choose…')}</span><input id="mStems" type="file" accept="audio/*" multiple hidden></label></div>
       </section>
-      <section><div class="mRule">Votre rôle</div><div class="mRoles" id="mRoles"></div>
-        <div id="mDirBox"><div class="mSeg" id="mMode"><button data-dm="cam" class="on">Caméra · deux mains</button><button data-dm="mouse">Souris &amp; clavier</button></div>
-          <div class="mSegLbl">Battue <span>touche T pendant le concert</span></div>
-          <div class="mSeg" id="mBeat"><button data-bm="temps">Par temps<small>un geste = un temps</small></button><button data-bm="mesure">À la mesure<small>un geste = une mesure (${meter()} temps)</small></button></div></div>
-        <div class="mBox" id="mNet" hidden><div class="mNetRow"><input id="roomCode" placeholder="MAES-4281" maxlength="9" autocomplete="off" spellcheck="false"><button class="mBtn" id="mCreate">Créer la salle</button><button class="mBtn" id="mJoin">Rejoindre</button><button class="mBtn" id="mCopy" title="Copier le code">⧉</button></div>
-          <p class="mNote">L’un crée la salle, l’autre la rejoint avec le même code. Le chef dirige ; la régie entend l’orchestre le suivre et éclaire la scène. Chacun voit l’autre en direct.</p></div>
-        <div class="mBox" id="mTwoBox" hidden><label><input type="checkbox" id="mTwo"> <span><b style="font-weight:600">Régie sur deux écrans</b><small style="display:block;color:var(--m-mute)">La console lumière s’ouvre sur le second écran (HDMI), la salle vue depuis la régie reste sur celui-ci.</small></span></label></div>
+      <section><div class="mRule">${L('Votre rôle', 'Your role')}</div><div class="mRoles" id="mRoles"></div>
+        <div id="mDirBox"><div class="mSeg" id="mMode"><button data-dm="cam" class="on">${L('Caméra · deux mains', 'Camera · both hands')}</button><button data-dm="mouse">${L('Souris &amp; clavier', 'Mouse &amp; keyboard')}</button></div>
+          ${beatSeg('mBeat')}
+          ${levelSeg('mLevel')}</div>
+        <div class="mBox" id="mNet" hidden><div class="mNetRow"><input id="roomCode" placeholder="MAES-4281" maxlength="9" autocomplete="off" spellcheck="false"><button class="mBtn" id="mCreate">${L('Créer la salle', 'Create room')}</button><button class="mBtn" id="mJoin">${L('Rejoindre', 'Join')}</button><button class="mBtn" id="mCopy" title="${L('Copier le code', 'Copy code')}">⧉</button></div>
+          <p class="mNote">${L('L’un crée la salle, l’autre la rejoint avec le même code. Le chef dirige ; la régie entend l’orchestre le suivre et éclaire la scène. Chacun voit l’autre en direct.', 'One player creates the room, the other joins with the same code. The conductor conducts; the lighting desk hears the orchestra follow and lights the stage. Each sees the other live.')}</p></div>
+        <div class="mBox" id="mTwoBox" hidden><label><input type="checkbox" id="mTwo"> <span><b style="font-weight:600">${L('Régie sur deux écrans', 'Two-screen lighting desk')}</b><small style="display:block;color:var(--m-mute)">${L('La console lumière s’ouvre sur le second écran (HDMI), la salle vue depuis la régie reste sur celui-ci.', 'The lighting console opens on the second (HDMI) screen; the hall seen from the booth stays on this one.')}</small></span></label></div>
       </section>
     </div>
-    <div class="mGo"><button class="mCTA" id="mGo">Lever la baguette</button><div class="mStatus" id="mLoadMsg">Choisissez une œuvre et votre rôle.</div></div>
-    <div class="mLegend"><div><b>Main droite</b><span>donne le tempo</span></div><div><b>Main gauche · hauteur</b><span>règle la nuance</span></div><div><b>Main gauche · côté</b><span>choisit le pupitre</span></div><div><b>Poing fermé</b><span>coupe l’orchestre</span></div></div>
+    <div class="mGo"><button class="mCTA" id="mGo">${L('Lever la baguette', 'Raise the baton')}</button><div class="mStatus" id="mLoadMsg">${L('Choisissez une œuvre et votre rôle.', 'Choose a piece and your role.')}</div></div>
+    <div class="mLegend"><div><b>${L('Main droite', 'Right hand')}</b><span>${L('donne le tempo', 'sets the tempo')}</span></div><div><b>${L('Main gauche · hauteur', 'Left hand · height')}</b><span>${L('règle la nuance', 'sets the dynamics')}</span></div><div><b>${L('Main gauche · côté', 'Left hand · side')}</b><span>${L('choisit le pupitre', 'picks the section')}</span></div><div><b>${L('Poing fermé', 'Closed fist')}</b><span>${L('coupe l’orchestre', 'cuts the orchestra off')}</span></div></div>
   </div></div>
-  <div id="mEnd" hidden><div class="card mg"><h2>Bravo !</h2><p>La salle se lève — l’orchestre salue son chef.</p><div class="stats"><div><small>Précision</small><b id="eAcc">—</b></div><div><small>Meilleure série</small><b id="eCombo">—</b></div><div><small>Tempo</small><b id="eTempo">—</b></div><div><small>Nuances</small><b id="eDyn">—</b></div></div><div class="row"><button class="mCTA" id="eAgain" style="min-width:220px">Rejouer</button><button class="mBtn" id="eProg">Programme</button></div></div></div>
-  <div id="mStart" hidden><div class="card mg">
-    <div class="over" id="sOver">Philharmonie Luxembourg · Grand Auditorium</div>
+  <div id="mEnd" hidden><div class="card mg"><h2>Bravo !</h2><p>${L('La salle se lève — l’orchestre salue son chef.', 'The audience rises — the orchestra salutes its conductor.')}</p><div class="grade" id="eGrade"></div><div class="rec" id="eRec"></div><div class="stats"><div><small>Score</small><b id="ePts">—</b></div><div><small>${L('Précision', 'Accuracy')}</small><b id="eAcc">—</b></div><div><small>${L('Meilleure série', 'Best streak')}</small><b id="eCombo">—</b></div><div><small>Tempo</small><b id="eTempo">—</b></div></div><div class="row"><button class="mCTA" id="eAgain" style="min-width:220px">${L('Rejouer', 'Play again')}</button><button class="mBtn" id="eProg">${L('Programme', 'Programme')}</button></div></div></div>
+  <div id="mStart" hidden><div class="card mg">${langSwitch()}
+    <div class="over" id="sOver"></div>
     <div class="comp">${PIECE.composer || ''}</div><h2>${PIECE.title}</h2><div class="who" id="sWho"></div>
-    <div id="sDir"><div class="mSegLbl">Battue <span>touche T pendant le concert</span></div>
-      <div class="mSeg" id="sBeat"><button data-bm="temps">Par temps<small>un geste = un temps</small></button><button data-bm="mesure">À la mesure<small>un geste = une mesure (${meter()} temps)</small></button></div>
-      <div class="mSegLbl">Direction</div>
-      <div class="mSeg" id="sMode"><button data-dm="cam">Caméra · deux mains</button><button data-dm="mouse">Souris &amp; clavier</button></div></div>
-    <button class="mCTA" id="sGo">Lever la baguette</button>
-    <div class="hint" id="sHint">Échap : pause · J : battre au clavier</div>
+    <div id="sDir">${beatSeg('sBeat')}
+      <div class="mSegLbl">${L('Direction', 'Conducting with')}</div>
+      <div class="mSeg" id="sMode"><button data-dm="cam">${L('Caméra · deux mains', 'Camera · both hands')}</button><button data-dm="mouse">${L('Souris &amp; clavier', 'Mouse &amp; keyboard')}</button></div>
+      ${levelSeg('sLevel')}</div>
+    <button class="mCTA" id="sGo"></button>
+    <div class="hint" id="sHint"></div>
   </div></div>
-  <div id="mConsoleBar"><b>Régie lumière</b><span id="mConsoleInfo">Console reliée à la salle — chaque réglage s’affiche aussitôt sur l’autre écran.</span><button class="mBtn" id="mFull">⛶ Plein écran</button></div>`;
+  <div id="mConsoleBar"><b>${L('Régie lumière', 'Lighting desk')}</b><span id="mConsoleInfo">${L('Console reliée à la salle — chaque réglage s’affiche aussitôt sur l’autre écran.', 'Console linked to the hall — every setting shows up instantly on the other screen.')}</span><button class="mBtn" id="mFull">⛶ ${L('Plein écran', 'Full screen')}</button></div>`;
   document.body.appendChild(box);
   const ui = document.getElementById('ui'); if (ui) ui.prepend($('mConsoleBar'));
   const g = $('mGuide').getContext('2d');
@@ -173,7 +187,7 @@ export function buildUI(api) {
   // ---------- rôles ----------
   $('mRoles').innerHTML = Object.entries(ROLE_INFO).map(([k, r]) => `<button class="mTicket" data-role="${k}"><span class="ic">${SVG[k]}</span><b>${r.t}</b><small>${r.d}</small></button>`).join('');
   let mode = 'cam';
-  const CTA = { solo: 'Lever la baguette', chef: 'Lever la baguette', regie: 'Prendre la régie', listen: 'Entrer dans la salle' };
+  const CTA = { solo: L('Lever la baguette', 'Raise the baton'), chef: L('Lever la baguette', 'Raise the baton'), regie: L('Prendre la régie', 'Take the lighting desk'), listen: L('Entrer dans la salle', 'Enter the hall') };
   const setRole = r => {
     S.role = r; document.querySelectorAll('#mRoles .mTicket').forEach(b => b.classList.toggle('on', b.dataset.role === r));
     $('mNet').hidden = !(r === 'chef' || r === 'regie'); $('mDirBox').hidden = !(r === 'solo' || r === 'chef'); $('mTwoBox').hidden = r !== 'regie'; $('mStemsBox').hidden = r === 'regie';
@@ -183,13 +197,13 @@ export function buildUI(api) {
   setRole(['solo', 'chef', 'regie', 'listen'].includes(S.role) ? S.role : 'solo');
   document.querySelectorAll('#mMode button').forEach(b => b.onclick = () => { mode = b.dataset.dm; document.querySelectorAll('#mMode button').forEach(x => x.classList.toggle('on', x === b)); });
   // ---------- salle à deux ----------
-  const copy = c => c && Promise.resolve().then(() => navigator.clipboard.writeText(c)).then(() => toast('Code ' + c + ' copié — transmettez-le à l’autre poste.')).catch(() => toast('Code de salle : ' + c));
+  const copy = c => c && Promise.resolve().then(() => navigator.clipboard.writeText(c)).then(() => toast(L('Code ' + c + ' copié — transmettez-le à l’autre poste.', 'Code ' + c + ' copied — send it to the other PC.'))).catch(() => toast(L('Code de salle : ', 'Room code: ') + c));
   $('roomCode').value = new URLSearchParams(location.search).get('room') || '';
   $('mCreate').onclick = async () => { try { const c = await api.hostRoom(S.role, $('roomCode').value); $('roomCode').value = c; copy(c); } catch (e) { toast(e.message); } };
   $('mJoin').onclick = async () => { try { await api.joinRoom(S.role, $('roomCode').value); } catch (e) { toast(e.message); } };
   $('mCopy').onclick = () => copy($('roomCode').value);
   // ---------- pistes séparées ----------
-  $('mStems').onchange = e => { const f = [...e.target.files]; if (!f.length) return; import('../js/audio.js').then(m => { m.initAudio(); const l = api.loadStems(f); $('mStemsInfo').textContent = l.length + ' pistes · ' + SECTIONS.map(s => SEC_NAME[s] + ' ' + l.filter(x => x.sec === s).length).join(' · '); }); };
+  $('mStems').onchange = e => { const f = [...e.target.files]; if (!f.length) return; import('../js/audio.js').then(m => { m.initAudio(); const l = api.loadStems(f); $('mStemsInfo').textContent = l.length + L(' pistes · ', ' tracks · ') + SECTIONS.map(s => SEC_NAME[s] + ' ' + l.filter(x => x.sec === s).length).join(' · '); }); };
   // ---------- départ ----------
   // ---------- carte de départ / pause (mode intégré au site) ----------
   let sMode = api.startMode || 'cam';
@@ -197,14 +211,14 @@ export function buildUI(api) {
   document.querySelectorAll('#sMode button').forEach(b => b.onclick = () => { sMode = b.dataset.dm; mode = sMode; syncSMode(); });
   document.querySelectorAll('#sBeat button').forEach(b => b.onclick = () => api.toggleBeatMode(b.dataset.bm));
   syncSMode();
-  const WHO = { solo: 'Vous dirigez l’orchestre', chef: 'Vous dirigez · un ingénieur lumière vous rejoint', regie: 'Régie lumière · la musique suit le chef', listen: 'Concert · l’orchestre joue au tempo écrit' };
+  const WHO = { solo: L('Vous dirigez l’orchestre', 'You conduct the orchestra'), chef: L('Vous dirigez · un ingénieur lumière vous rejoint', 'You conduct · a lighting engineer joins you'), regie: L('Régie lumière · la musique suit le chef', 'Lighting desk · the music follows the conductor'), listen: L('Concert · l’orchestre joue au tempo écrit', 'Concert · the orchestra plays at the written tempo') };
   const fillStart = () => {
     const paused = S.started;
     $('sOver').textContent = paused ? 'Pause' : 'Philharmonie Luxembourg · Grand Auditorium';
     $('sWho').textContent = WHO[S.role] || WHO.solo;
     $('sDir').hidden = !(S.role === 'solo' || S.role === 'chef');
-    $('sGo').textContent = paused ? 'Reprendre' : CTA[S.role] || CTA.solo;
-    $('sHint').textContent = S.role === 'regie' ? 'Échap : pause' : 'Échap : pause · J : battre au clavier · T : changer de battue';
+    $('sGo').textContent = paused ? L('Reprendre', 'Resume') : CTA[S.role] || CTA.solo;
+    $('sHint').textContent = S.role === 'regie' ? L('Échap : pause', 'Esc: pause') : L('Échap : pause · J : battre au clavier · T : changer de battue', 'Esc: pause · J: beat with the keyboard · T: switch beating');
   };
   $('sGo').onclick = () => {
     if (S.started && S.role !== 'listen') { const want = sMode; $('mStart').hidden = true; if ((want === 'cam') !== (S.mode === 'camera')) api.begin(want); return; }
@@ -214,6 +228,11 @@ export function buildUI(api) {
     api.begin(sMode);
   };
   if (api.embed) { $('mModal').hidden = true; fillStart(); $('mStart').hidden = false; $('mOpen').textContent = 'Pause'; }
+  // ---------- langue et niveau ----------
+  document.querySelectorAll('.mLang button').forEach(b => b.onclick = () => { if (b.dataset.lang !== LANG) setLang(b.dataset.lang); });
+  const syncLevel = () => document.querySelectorAll('#mLevel button,#sLevel button').forEach(b => b.classList.toggle('on', b.dataset.lv === S.level));
+  document.querySelectorAll('#mLevel button,#sLevel button').forEach(b => b.onclick = () => { S.level = b.dataset.lv; try { localStorage.setItem('maestro-level', S.level); } catch (_) { } syncLevel(); });
+  syncLevel();
   $('mGo').onclick = () => {
     if (S.role === 'listen') { S.role = 'solo'; return api.begin('auto'); }
     if (S.role === 'regie') return api.begin('regie', { twoScreens: $('mTwo').checked });
@@ -242,21 +261,28 @@ export function buildUI(api) {
     syncBeatMode() {
       const m = S.beatMode || 'temps';
       document.querySelectorAll('#mBeat button,#sBeat button').forEach(b => b.classList.toggle('on', b.dataset.bm === m));
-      $('mBeatLbl').textContent = m === 'mesure' ? 'mesure' : 'temps';
+      $('mBeatLbl').textContent = m === 'mesure' ? L('mesure', 'bars') : L('temps', 'beats');
     },
     showEnd() {
-      if (S.auto) { $('mEnd').querySelector('p').textContent = 'La salle applaudit l’orchestre.'; }
-      $('eAcc').textContent = S.scored ? Math.round(S.accSum / S.scored * 100) + ' %' : '—';
-      $('eCombo').textContent = S.bestCombo ? S.bestCombo + (S.beatMode === 'mesure' ? ' mes.' : ' t.') : '—';
+      if (S.auto) { $('mEnd').querySelector('p').textContent = L('La salle applaudit l’orchestre.', 'The audience applauds the orchestra.'); }
+      const acc = S.scored ? S.accSum / S.scored : 0, pts = S.points || 0;
+      $('eAcc').textContent = S.scored ? Math.round(acc * 100) + ' %' : '—';
+      $('eCombo').textContent = S.bestCombo ? S.bestCombo + (S.beatMode === 'mesure' ? L(' mes.', ' bars') : L(' t.', ' beats')) : '—';
       $('eTempo').textContent = S.bpmMax ? Math.round(S.bpmMin) + '–' + Math.round(S.bpmMax) : '—';
-      $('eDyn').textContent = S.dbMax > -99 ? nuance(S.dbMin) + '→' + nuance(S.dbMax) : '—';
+      $('ePts').textContent = pts.toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR');
+      // note et record personnel (par morceau et par niveau, gardé dans ce navigateur)
+      $('eGrade').textContent = S.auto || !S.scored ? '' : acc >= .92 ? 'S' : acc >= .82 ? 'A' : acc >= .68 ? 'B' : acc >= .5 ? 'C' : 'D';
+      let best = 0; const key = `maestro-best-${PIECE.id}-${S.level}`;
+      try { best = +localStorage.getItem(key) || 0; if (pts > best && !S.auto) localStorage.setItem(key, pts); } catch (_) { }
+      $('eRec').textContent = S.auto || !S.scored ? '' : pts > best ? L('Nouveau record personnel !', 'New personal best!') : L(`Record : ${best.toLocaleString('fr-FR')} pts`, `Best: ${best.toLocaleString('en-GB')} pts`);
       $('mEnd').hidden = false;
     },
     hideEnd() { $('mEnd').hidden = true; },
     syncSection() { document.querySelectorAll('#mChips button').forEach(b => b.classList.toggle('on', b.dataset.msec === S.section)); },
     draw(now) {
       const W = innerWidth, H = innerHeight;
-      const busy = S.mode === 'camera' || S.flash > .02 || (S.prepT && now - S.prepT < 1.5) || (S.judge && now - S.judgeT < 1.2);
+      const conducting = S.started && !S.auto && S.role !== 'regie' && (S.phase === 'playing' || S.phase === 'fermata');
+      const busy = conducting || S.mode === 'camera' || S.flash > .02 || (S.prepT && now - S.prepT < 1.5) || (S.judge && now - S.judgeT < 1.2);
       if (!busy && !this.drawn) { if (now - hudT >= .1) this.hud(now); return; }
       this.drawn = busy;
       g.clearRect(0, 0, W, H);
@@ -271,9 +297,52 @@ export function buildUI(api) {
       }
       if (S.flash > .02) { g.strokeStyle = `rgba(233,199,123,${S.flash})`; g.lineWidth = 1.5; g.beginPath(); g.arc(S.bx || W / 2, S.by || H * .45, 16 + (1 - S.flash) * 60, 0, 7); g.stroke(); }
       g.textAlign = 'center';
-      if (S.prepT && now - S.prepT < 1.4 && S.phase !== 'playing') { g.fillStyle = `rgba(233,199,123,${1 - (now - S.prepT) / 1.4})`; g.font = "italic 500 32px 'Cormorant Garamond',serif"; g.fillText('Levée… l’orchestre attaque au prochain temps', W / 2, H * .28); }
+      if (S.prepT && now - S.prepT < 1.4 && S.phase !== 'playing') { g.fillStyle = `rgba(233,199,123,${1 - (now - S.prepT) / 1.4})`; g.font = "italic 500 32px 'Cormorant Garamond',serif"; g.fillText(L('Levée… l’orchestre attaque au prochain temps', 'Upbeat… the orchestra comes in on the next beat'), W / 2, H * .28); }
       if (S.judge && !S.auto && now - S.judgeT < 1.1) { const k = (now - S.judgeT) / 1.1; g.globalAlpha = 1 - k * k; g.fillStyle = S.judge.score >= .75 ? '#f3e2b0' : '#f0a99c'; g.font = "italic 600 30px 'Cormorant Garamond',serif"; g.fillText(S.judge.label + (S.judge.combo >= 3 ? '   ×' + S.judge.combo : ''), W / 2, H * .34 - k * 26); g.globalAlpha = 1; }
+      if (conducting) this.timing(now, W, H);
       if (now - hudT >= .1) this.hud(now);
+    },
+    // Bande de timing : vos 12 derniers gestes, en avance (gauche) ou en retard (droite) sur ce que
+    // l'on entend, sur les fenêtres Parfait / Juste / Presque du niveau ; à gauche, la pulsation de
+    // l'orchestre (un éclat à chaque temps battu) pour caler le geste
+    timing(now, W, H) {
+      const ui = document.getElementById('ui'), base = ui && !document.body.classList.contains('m-salle') ? ui.offsetHeight : 0;
+      const bw = Math.min(320, W * .5), bh = 30, x0 = (W - bw) / 2, y0 = H - base - (S.mode === 'camera' ? 104 : 52), cx = x0 + bw / 2, half = bw / 2 - 10, SC = 250;
+      g.save();
+      g.fillStyle = 'rgba(12,10,12,.72)'; g.beginPath(); g.roundRect(x0 - 40, y0, bw + 40, bh, 10); g.fill();
+      const w = lvl().win, band = (ms, col) => { const d = Math.min(1, ms / SC) * half; g.fillStyle = col; g.fillRect(cx - d, y0 + 6, d * 2, bh - 12); };
+      band(w[2] * 1000, 'rgba(240,169,156,.16)'); band(w[1] * 1000, 'rgba(233,199,123,.22)'); band(w[0] * 1000, 'rgba(127,209,140,.32)');
+      g.fillStyle = 'rgba(255,248,230,.6)'; g.fillRect(cx - .5, y0 + 4, 1, bh - 8);
+      const hs = S.errHist || [];
+      hs.forEach((e, i) => {
+        const age = now - e.t; if (age > 8) return;
+        const x = cx + Math.max(-1, Math.min(1, e.ms / SC)) * half, last = i === hs.length - 1;
+        g.globalAlpha = Math.max(.15, 1 - age / 8) * (last ? 1 : .7);
+        g.fillStyle = e.k === 0 ? '#7fd18c' : e.k === 1 ? '#e9c77b' : e.k === 2 ? '#f0c08c' : '#f0a99c';
+        g.beginPath(); g.arc(x, y0 + bh / 2, last ? 5 : 3.2, 0, 7); g.fill();
+      });
+      g.globalAlpha = 1;
+      g.font = '600 9px Inter,sans-serif'; g.fillStyle = 'rgba(169,154,136,.9)'; g.textBaseline = 'middle';
+      g.textAlign = 'left'; g.fillText(L('avance', 'early'), x0 + 2, y0 + bh / 2); g.textAlign = 'right'; g.fillText(L('retard', 'late'), x0 + bw - 2, y0 + bh / 2);
+      // pulsation de l'orchestre sur chaque temps battu (un éclat qui retombe)
+      const ph = S.phase === 'playing' ? musicPhase() : .5, pulse = Math.exp(-ph * 7);
+      g.fillStyle = `rgba(233,199,123,${.25 + .75 * pulse})`; g.beginPath(); g.arc(x0 - 20, y0 + bh / 2, 5 + 5 * pulse, 0, 7); g.fill();
+      g.restore();
+    },
+    // Coach : un conseil au plus toutes les 9 s, seulement s'il sert
+    coach(now) {
+      if (!S.started || S.auto || S.role === 'regie' || now - (this.coachT || 0) < 9) return;
+      let msg = null;
+      const h = (S.errHist || []).filter(e => now - e.t < 8);
+      if (S.phase === 'playing' && h.length >= 4) {
+        const m = h.slice(-4).reduce((a, e) => a + e.ms, 0) / 4, w = lvl().win[1] * 1000;
+        if (m < -w) msg = L('Vous pressez l’orchestre : laissez venir le temps.', 'You are rushing the orchestra: let the beat come to you.');
+        else if (m > w) msg = L('Vous traînez : marquez le temps un peu plus tôt.', 'You are dragging: mark the beat a little earlier.');
+      }
+      if (!msg && S.mode === 'camera' && (S.phase === 'playing' || S.phase === 'fermata') && now - (TRACK.batT || now) > 1.5)
+        msg = L('Main droite introuvable : reculez, bras dans le cadre, lumière de face.', 'Right hand not found: step back, arms in frame, light on your face.');
+      if (!msg && S.phase === 'fermata') msg = L('Point d’orgue : reprenez la battue pour relancer l’orchestre.', 'Fermata: start beating again to restart the orchestra.');
+      if (msg) { this.coachT = now; toast(msg, 3800); }
     },
     // panneau du haut, 10 fois par seconde, et seulement les valeurs qui ont changé (pas de mise en page inutile)
     hud(now) {
@@ -282,8 +351,10 @@ export function buildUI(api) {
       set('mTempo', '♩ ' + Math.round(currentBPM()));
       set('mDyn', nuance(S.db));
       set('mSec', SEC_NAME[S.section] || 'Tutti');
-      set('mState', { idle: 'en attente', playing: 'joue', fermata: "point d'orgue", paused: 'coupure', finished: 'bravo !' }[S.phase]);
+      set('mState', { idle: L('en attente', 'waiting'), playing: L('joue', 'playing'), fermata: L("point d'orgue", 'fermata'), paused: L('coupure', 'cut off'), finished: 'bravo !' }[S.phase]);
       set('mAcc', S.auto ? 'auto' : S.scored ? Math.round(S.accSum / S.scored * 100) + ' %' : '—');
+      set('mPts', (S.points || 0).toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR'));
+      this.coach(now);
     }
   };
 }

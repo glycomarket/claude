@@ -15,6 +15,7 @@
    ===================================================================== */
 import { $, S, SECTIONS, SEC_NAME, clamp, lerp, toast, on } from './core.js';
 import { ictus } from './audio.js';
+import { L } from './i18n.js';
 
 const QS = new URLSearchParams(location.search);
 const MP = QS.get('mpbase') || 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
@@ -121,17 +122,17 @@ const fbx = new OneEuro(2.6, 3.2), fby = new OneEuro(2.6, 3.2), fdyn = new OneEu
 
 export async function startCamera() {
   if (S.mode === 'camera') { stopCamera(); return; }
-  $('bCam').textContent = 'Ouverture de la caméra…';
+  $('bCam').textContent = L('Ouverture de la caméra…', 'Opening camera…');
   try {
     T.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 60, min: 24 }, facingMode: 'user' }, audio: false });
   } catch (err) {
-    $('bCam').textContent = 'Démarrer la caméra';
-    toast('La caméra est bloquée ici. Ouvrez la version téléchargée (fichier .html ou serveur local) pour diriger à la webcam ; souris, doigt et clavier fonctionnent partout.', 7000);
+    $('bCam').textContent = L('Démarrer la caméra', 'Start camera');
+    toast(L('La caméra est bloquée ici. Autorisez-la dans la barre d’adresse, ou ouvrez la version téléchargée ; souris, doigt et clavier fonctionnent partout.', 'The camera is blocked here. Allow it in the address bar, or open the downloaded version; mouse, touch and keyboard work everywhere.'), 7000);
     return;
   }
   T.video = document.createElement('video'); T.video.playsInline = true; T.video.muted = true; T.video.srcObject = T.stream;
   await T.video.play();
-  toast('Chargement de la détection des mains et du corps…', 4000);
+  toast(L('Chargement de la détection des mains et du corps…', 'Loading hand and body tracking…'), 4000);
   T.worker = await startWorker();
   if (T.worker) { cameraOn(); loopWorker(); return; }
   try {
@@ -144,14 +145,14 @@ export async function startCamera() {
     try { const m = QS.get('pose') || 'lite'; T.pose = await T.makePose(m); T.poseModel = m; }
     catch (_) { T.pose = null; }
   } catch (err) {
-    stopCamera(); toast('La détection des mains n’a pas pu se charger (connexion requise).', 6000); return;
+    stopCamera(); toast(L('La détection des mains n’a pas pu se charger (connexion requise).', 'Hand tracking could not load (internet connection required).'), 6000); return;
   }
   cameraOn(); loop();
 }
 function cameraOn() {
-  S.mode = 'camera'; T.running = true; T.busy = false; $('cam').classList.add('on'); $('bCam').textContent = 'Arrêter la caméra';
+  S.mode = 'camera'; T.running = true; T.busy = false; $('cam').classList.add('on'); $('bCam').textContent = L('Arrêter la caméra', 'Stop camera');
   fbx.reset(); fby.reset(); fdyn.reset();
-  toast('Caméra active — reculez à 1,5-2 m, buste et bras visibles. Main DROITE : battez la mesure. Main GAUCHE : de bas en haut = nuance, de gauche à droite = pupitre (Tutti au centre), poing = coupure.', 9000);
+  toast(L('Caméra active — reculez à 1,5-2 m, buste et bras visibles. Main DROITE : battez la mesure. Main GAUCHE : de bas en haut = nuance, de gauche à droite = pupitre (Tutti au centre), poing = coupure.', 'Camera on — step back 1.5-2 m, chest and arms in view. RIGHT hand: beat time. LEFT hand: low to high = dynamics, left to right = section (Tutti in the middle), fist = cut-off.'), 9000);
 }
 // boucle caméra → worker : chaque nouvelle image, si le worker est libre (sinon l'image est sautée)
 function loopWorker(now, meta) {
@@ -172,7 +173,7 @@ export function stopCamera() {
   T.running = false;
   if (T.worker) { try { T.worker.terminate(); } catch (_) { } T.worker = null; }
   if (T.stream) T.stream.getTracks().forEach(t => t.stop());
-  T.stream = null; T.hands = null; T.pose = null; S.mode = 'touch'; $('cam').classList.remove('on'); $('bCam').textContent = 'Démarrer la caméra';
+  T.stream = null; T.hands = null; T.pose = null; S.mode = 'touch'; $('cam').classList.remove('on'); $('bCam').textContent = L('Démarrer la caméra', 'Start camera');
 }
 function loop() {
   if (!T.running) return;
@@ -361,10 +362,10 @@ function draw(hands, P, right, left, body) {
   zs.forEach((z, i) => { const x0 = 18 + i * (W - 24) / 5, w = (W - 24) / 5 - 2, on = S.section === z, cur = T.zone === i && T.cursor != null; c.fillStyle = on ? 'rgba(127,209,140,.55)' : cur ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.35)'; c.fillRect(x0, 4, w, 16); if (cur && !on) { c.fillStyle = 'rgba(127,209,140,.7)'; c.fillRect(x0, 18, w * T.zoneProgress, 2); } c.fillStyle = '#fff'; c.fillText((SEC_NAME[z] || z).slice(0, 9), x0 + w / 2, 15); });
   if (T.cursor != null) { c.fillStyle = '#7fd18c'; c.beginPath(); c.arc(18 + T.cursor * (W - 24), 24, 4, 0, 7); c.fill(); }
   c.textAlign = 'left'; c.font = '600 11px Jost,sans-serif';
-  const lbl = { poing: 'poing : COUPURE', ouverte: 'nuance + pupitre', mi: 'nuance + pupitre', index: 'nuance + pupitre', bras: 'bras gauche', aucune: 'main gauche absente' }[T.lstate];
-  c.fillText('G : ' + lbl, 20, H - 8);
-  c.textAlign = 'right'; c.fillText('D : ' + (T.bat ? 'battue (' + T.bat.src + ')' : 'main droite absente'), W - 6, H - 8); c.textAlign = 'left';
-  if (!body && T.pose) { c.fillStyle = 'rgba(255,200,120,.9)'; c.fillText('Reculez : buste et bras dans le cadre', 20, 40); }
+  const lbl = { poing: L('poing : COUPURE', 'fist: CUT-OFF'), ouverte: L('nuance + pupitre', 'dynamics + section'), mi: L('nuance + pupitre', 'dynamics + section'), index: L('nuance + pupitre', 'dynamics + section'), bras: L('bras gauche', 'left arm'), aucune: L('main gauche absente', 'no left hand') }[T.lstate];
+  c.fillText(L('G : ', 'L: ') + lbl, 20, H - 8);
+  c.textAlign = 'right'; c.fillText(L('D : ', 'R: ') + (T.bat ? L('battue (', 'beat (') + (T.bat.src === 'main' ? L('main', 'hand') : L('bras', 'arm')) + ')' : L('main droite absente', 'no right hand')), W - 6, H - 8); c.textAlign = 'left';
+  if (!body && T.pose) { c.fillStyle = 'rgba(255,200,120,.9)'; c.fillText(L('Reculez : buste et bras dans le cadre', 'Step back: chest and arms in frame'), 20, 40); }
 }
 
 /* Bandeau à l'écran (au-dessus des pupitres) : zone visée par la main gauche + nuance */
@@ -381,6 +382,6 @@ export function drawCameraHUD(g, W, H) {
     g.fillStyle = '#fbf1de'; g.fillText(z === 'tutti' ? 'Tutti' : SEC_NAME[z], x0 + i * zw + zw / 2, y0 + 13);
   });
   if (T.cursor != null) { g.fillStyle = '#7fd18c'; g.shadowColor = '#7fd18c'; g.shadowBlur = 10; g.beginPath(); g.arc(x0 + T.cursor * bw, y0 - 8, 6, 0, 7); g.fill(); g.shadowBlur = 0; }
-  if (T.lstate === 'poing') { g.fillStyle = '#ffb4a8'; g.font = "italic 700 22px 'Cormorant Garamond',serif"; g.fillText('Coupure', W / 2, y0 - 28); }
+  if (T.lstate === 'poing') { g.fillStyle = '#ffb4a8'; g.font = "italic 700 22px 'Cormorant Garamond',serif"; g.fillText(L('Coupure', 'Cut-off'), W / 2, y0 - 28); }
   g.restore();
 }

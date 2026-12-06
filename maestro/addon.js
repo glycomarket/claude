@@ -11,6 +11,7 @@
      (BroadcastChannel « philharmonie-dmx ») est relayée telle quelle sur le réseau.
    ===================================================================== */
 import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, nowS, toast, on, URLQ } from '../js/core.js';
+import { L, LANG } from '../js/i18n.js';
 import { PIECES, asset } from '../js/pieces.js';
 import { heardClock } from '../js/audio.js';
 import { A, initAudio, loadMix, loadStems, startPlaying, aPause, ictus, tempoStep, beatIndex, currentBPM, resetMusic, resetScore, applySection, buildScore, musicPhase, meter, barLen, readBands, setBeatMode, beatModeDefault } from '../js/audio.js';
@@ -19,6 +20,7 @@ import { startCamera, stopCamera, TRACK, onCameraSection, onCameraCutoff, drawCa
 import { cutoff } from '../js/audio.js';
 import { NET, hostRoom, joinRoom, send, onNet, keepAwake, compressPhoto } from '../js/network.js';
 import { buildUI, $ } from './ui.js';
+import { translateMaquette } from './i18n-maquette.js';
 import { installAnimation } from './animate.js';
 
 const DISPLAY = URLQ.get('display');
@@ -47,18 +49,18 @@ function begin(kind, opts = {}) {
   // on passe en « Haute » (même rendu, définition native), et en « Fluide » sur petite machine avec caméra
   // avec la caméra, la détection partage le GPU : départ en « Fluide » (le gouverneur descend en « Éco » si besoin)
   if (DISPLAY !== 'console' && !URLQ.get('q') && !S.started) { try { window.__q && window.__q(kind === 'cam' ? 'fluide' : 'haute'); } catch (_) { } }
-  S.started = true; S.lastIctus = nowS(); S.auto = kind === 'auto'; S.remote = S.role === 'regie';
+  S.started = true; if (S.phase !== 'playing') { S.lastIctus = nowS(); S.ignoreGap = true; } S.auto = kind === 'auto'; S.remote = S.role === 'regie';
   $('mModal').hidden = true; ui.hideStart && ui.hideStart();
   applyRoleUI();
   if (kind !== 'cam' && S.mode === 'camera') stopCamera();      // changement de mode : on libère la caméra
   $('mPad').hidden = kind !== 'mouse';
   goView(S.role === 'regie' ? 'balcon' : 'chef');
-  if (kind === 'auto') { S.targetRate = 1; setTimeout(startPlaying, 700); toast('Pilote automatique : l’orchestre joue au tempo écrit.'); }
+  if (kind === 'auto') { S.targetRate = 1; setTimeout(startPlaying, 700); toast(L('Pilote automatique : l’orchestre joue au tempo écrit.', 'Autopilot: the orchestra plays at the written tempo.')); }
   else if (kind === 'cam') { if (S.mode !== 'camera' && !TRACK.starting) { TRACK.starting = true; startCamera().finally(() => { TRACK.starting = false; }); } }   // (jamais d'arrêt par un second clic)
-  else if (kind === 'mouse') { toast(`Battez dans la zone dorée (ou touche J), ${S.beatMode === 'mesure' ? 'un geste par mesure' : 'un geste par temps'} (T pour changer) : un premier geste de levée, l’orchestre attaque au suivant.`, 6500); }
+  else if (kind === 'mouse') { toast(L(`Battez dans la zone dorée (ou touche J), ${S.beatMode === 'mesure' ? 'un geste par mesure' : 'un geste par temps'} (T pour changer)${S.level === 'debutant' ? ' : l’orchestre part dès le premier geste.' : ' : un premier geste de levée, l’orchestre attaque au suivant.'}`, `Beat in the golden zone (or J key), ${S.beatMode === 'mesure' ? 'one gesture per bar' : 'one gesture per beat'} (T to switch)${S.level === 'debutant' ? ': the orchestra starts on your first gesture.' : ': a first upbeat gesture, the orchestra comes in on the next.'}`), 6500); }
   else if (S.role === 'regie') {
     if (opts.twoScreens) openConsoleScreen();
-    else toast('Régie lumière : la musique suit le chef d’orchestre. Votre console est en bas de l’écran.', 6000);
+    else toast(L('Régie lumière : la musique suit le chef d’orchestre. Votre console est en bas de l’écran.', 'Lighting desk: the music follows the conductor. Your console is at the bottom of the screen.'), 6000);
   }
 }
 // chef / seul / écoute : la console DMX de la maquette (barre « Console DMX · Cue · LIVE · BPM · Synergie »)
@@ -81,10 +83,10 @@ async function openConsoleScreen() {
     }
   } catch (_) { }
   consoleWin = window.open(u.toString(), 'maestro-console', feat);
-  if (!consoleWin) { toast('Autorisez les fenêtres pop-up pour ouvrir la console sur le second écran.', 7000); return; }
+  if (!consoleWin) { toast(L('Autorisez les fenêtres pop-up pour ouvrir la console sur le second écran.', 'Allow pop-ups to open the console on the second screen.'), 7000); return; }
   document.body.classList.add('m-salle'); goView('regie');
   try { await document.documentElement.requestFullscreen(); } catch (_) { }
-  toast('Console ouverte sur le second écran (si elle s’ouvre ici, faites-la glisser sur l’écran HDMI puis « Plein écran »).', 8000);
+  toast(L('Console ouverte sur le second écran (si elle s’ouvre ici, faites-la glisser sur l’écran HDMI puis « Plein écran »).', 'Console opened on the second screen (if it opens here, drag it to the HDMI screen, then “Full screen”).'), 8000);
 }
 // file:// : les fenêtres n'ont pas d'origine commune → relais par postMessage entre salle et console
 function bridgeWindows(bcLocal) {
@@ -154,16 +156,25 @@ function driveHall(ms) {
 /* ---------- gouverneur de fluidité : descend d'un cran si l'image passe sous ~42 i/s ---------- */
 const GOV = { acc: 0, n: 0, t: 0, down: 0, worst: 0 };
 const QL = ['ultra', 'haute', 'fluide', 'eco'];
-const curQ = () => { const q = (document.getElementById('qual') || {}).textContent || ''; return /Ultra/i.test(q) ? 0 : /Haute/i.test(q) ? 1 : /Fluide/i.test(q) ? 2 : 3; };
+const curQ = () => Math.max(0, QL.indexOf(window.__qLevel || 'haute'));
+window.__qLabel = (lv, label) => L(label, { ultra: 'Ultra 4K', haute: 'High', fluide: 'Smooth', eco: 'Eco' }[lv] || label);
 function governor(dt) {
   if (DISPLAY === 'console' || !window.__q || URLQ.get('q') || document.hidden) { GOV.acc = GOV.n = GOV.t = 0; return; }
   GOV.acc += dt; GOV.n++; GOV.t += dt;
   if (GOV.t < 1.5) return;
   const avg = GOV.acc / GOV.n; GOV.acc = GOV.n = GOV.t = 0;
-  const lvl = curQ(), budget = S.mode === 'camera' ? .019 : .022;     // ≈ 52 / 45 images par seconde
-  if (avg > budget && lvl < 3 && performance.now() - GOV.down > 3000) {
+  const lvl = curQ(), budget = S.mode === 'camera' ? .019 : .022, t = performance.now();     // ≈ 52 / 45 images par seconde
+  // « Éco » à définition dynamique : la définition remonte par paliers tant que l'image reste fluide
+  // (jamais au-dessus du palier qui a déjà ramé), et redescend si elle ralentit → le plus net possible
+  if (lvl === 3) {
+    const sc = window.__ecoScale || .8;
+    if (avg > budget && sc > .62 && t - GOV.down > 3000) { GOV.cap = sc; window.__ecoScale = +(sc - .1).toFixed(2); GOV.down = t; window.__q('eco'); }
+    else if (avg < .0175 && sc < Math.min(1, (GOV.cap || 1.1) - .1) && t - GOV.down > 6000) { window.__ecoScale = +Math.min(1, sc + .1).toFixed(2); GOV.down = t; window.__q('eco'); }
+    return;
+  }
+  if (avg > budget && lvl < 3 && t - GOV.down > 3000) {
     GOV.down = performance.now(); window.__q(QL[lvl + 1]);
-    toast(lvl + 1 === 3 ? 'Rendu « Éco » : priorité à la fluidité.' : 'Rendu allégé pour garder l’orchestre fluide.', 2500);
+    toast(lvl + 1 === 3 ? L('Rendu « Éco » : priorité à la fluidité.', '“Eco” rendering: smoothness first.') : L('Rendu allégé pour garder l’orchestre fluide.', 'Lighter rendering to keep the orchestra smooth.'), 2500);
   }
 }
 
@@ -203,7 +214,7 @@ onNet('hello', m => { if (S.role === 'regie' && m.piece && m.piece !== PIECE.id)
 function reloadWith(p) {
   const u = new URL(location.href); for (const k in p) u.searchParams.set(k, p[k]);
   if (NET.code) { u.searchParams.set('room', NET.code); u.searchParams.set('role', S.role); u.searchParams.set('host', NET.host ? '1' : '0'); }
-  toast('Changement de morceau…'); setTimeout(() => location.href = u.toString(), 500);
+  toast(L('Changement de morceau…', 'Changing piece…')); setTimeout(() => location.href = u.toString(), 500);
 }
 // Console DMX de la maquette : relais BroadcastChannel ⇄ réseau (états, flash, photo de l'écran)
 let bc = null, lastIn = 0;
@@ -230,13 +241,14 @@ installAnimation();
 buildScore();
 ui = buildUI({ embed: EMBED, startMode: URLQ.get('mode') === 'mouse' ? 'mouse' : 'cam', begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
 if (!S.beatMode) S.beatMode = beatModeDefault(); ui.syncBeatMode(); applyRoleUI();
+translateMaquette();
 // la maquette s'ouvre en « Ultra 4K » (jusqu'à 3× la définition de l'écran) : « Haute » dès le chargement
 if (DISPLAY !== 'console' && !URLQ.get('q')) { try { window.__q && window.__q('haute'); } catch (_) { } }
 if (URLQ.get('room') && S.role !== 'solo') (URLQ.get('host') === '1' ? hostRoom : joinRoom)(S.role, URLQ.get('room')).catch(() => { });
 addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
-  if ((e.key === 'j' || e.key === 'J') && S.started && S.role !== 'regie') { ictus(nowS()); e.stopPropagation(); }
-  if ((e.key === 't' || e.key === 'T') && S.role !== 'regie') { toggleBeatMode(); e.stopPropagation(); }
+  if ((e.key === 'j' || e.key === 'J') && S.started && S.role !== 'regie') { if (!e.repeat) ictus(nowS()); e.stopPropagation(); }
+  if ((e.key === 't' || e.key === 'T') && S.role !== 'regie' && !e.repeat) { toggleBeatMode(); e.stopPropagation(); }
   if (e.key === 'Escape') { if (EMBED) ui.toggleStart(); else $('mModal').hidden = !$('mModal').hidden; }
   // chef / seul : les raccourcis de la console lumière (chiffres, espace = flash, B = noir, S = stroboscope…)
   // n'agissent pas — ils appartiennent à l'ingénieur lumière
@@ -248,14 +260,14 @@ if (DISPLAY === 'console') {          // second écran : la console seule, sans 
   document.body.classList.add('m-console'); $('mModal').hidden = true;
   const con = document.getElementById('console'); if (con) con.classList.remove('closed');
   try { window.__q && window.__q('fluide'); } catch (_) { }
-  document.title = 'Régie lumière — console';
+  document.title = L('Régie lumière — console', 'Lighting desk — console');
 }
 function toggleBeatMode(m) {
   setBeatMode(m || ((S.beatMode || beatModeDefault()) === 'mesure' ? 'temps' : 'mesure'));
   ui.syncBeatMode();
-  if (S.started) toast(S.beatMode === 'mesure' ? `Battue à la mesure : un geste par mesure (${meter()} temps).` : 'Battue par temps : un geste par temps.', 3200);
+  if (S.started) toast(S.beatMode === 'mesure' ? L(`Battue à la mesure : un geste par mesure (${meter()} temps).`, `Beating in bars: one gesture per bar (${meter()} beats).`) : L('Battue par temps : un geste par temps.', 'Beating in beats: one gesture per beat.'), 3200);
 }
-function replay() { resetMusic(); resetScore(); S.lastIctus = nowS(); S.prepT = 0; LIGHT.look = null; ui.hideEnd(); toast('Nouvelle prise : levée, puis attaque.'); }
+function replay() { resetMusic(); resetScore(); S.lastIctus = nowS(); S.ignoreGap = true; S.prepT = 0; LIGHT.look = null; ui.hideEnd(); toast(L('Nouvelle prise : levée, puis attaque.', 'New take: upbeat, then downbeat.')); }
 on('ended', () => setTimeout(() => ui.showEnd(), 2200));
 requestAnimationFrame(frame);
 window.__maestro = { S, ictus, setSection, TRACK, begin, processResults, toggleBeatMode, replay, A };

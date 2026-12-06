@@ -9,6 +9,12 @@
 - La couche Maestro réutilise `js/core.js`, `js/pieces.js`, `js/audio.js`, `js/tracking.js`, `js/network.js`.
 - Pistes séparées : déposer les MP3 dans `music/<id>/stems/` (noms d'instruments) puis reconstruire.
 - L'ancien moteur complet (salle procédurale, avatars pilotés) reste disponible : `legacy.html`.
+- Langue : `js/i18n.js` (`L('français', 'English')`, `?lang=fr|en`) ; textes de la maquette traduits à l'affichage
+  par `maestro/i18n-maquette.js`. Tout nouveau texte visible passe par `L()`.
+- Paramètres du jeu : `piece`, `role`, `embed=1` (lancé depuis le site : carte de départ seule), `mode=cam|mouse`,
+  `battue=temps|mesure`, `niveau=debutant|musicien|maestro`, `lang`, `room`/`host`, `twoscreens`, `display=console`, `q`.
+- Qualité : 4 niveaux (`ultra`, `haute`, `fluide`, `eco`) ; `eco` = définition dynamique (`window.__ecoScale`)
+  + netteté dans la passe finale ; gouverneur d'images dans `maestro/addon.js`.
 
 Jeu de direction d'orchestre en Three.js (r160, modules ES via import map) : l'utilisateur bat la
 mesure (doigt, souris, clavier ou webcam MediaPipe), l'orchestre suit tempo, nuance et pupitre solo.

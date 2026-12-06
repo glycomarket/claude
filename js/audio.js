@@ -5,6 +5,19 @@
    ===================================================================== */
 import { asset } from './pieces.js';
 import { $, S, VALSE, PIECE, SECTIONS, SEC_NAME, clamp, lerp, rnd, dbToGain, nowS, toast, emit } from './core.js';
+import { L } from './i18n.js';
+
+/* Niveaux de difficulté
+   - win : fenêtres Parfait / Juste / Presque, en SECONDES réelles (identiques par temps ou à la mesure)
+   - corr : part de l'écart de phase rattrapée à chaque geste (plus bas = orchestre plus « posé »)
+   - inertia : variation de tempo permise par geste ; med : nb de gestes pour la médiane
+   - hold : nb de gestes sans battue avant le point d'orgue ; upbeat : levée exigée avant l'attaque */
+export const LEVELS = {
+  debutant: { win: [.07, .12, .2], corr: .55, inertia: [.85, 1.18], med: 4, hold: 4.5, upbeat: false },
+  musicien: { win: [.045, .085, .15], corr: .85, inertia: [.75, 1.33], med: 3, hold: 2.4, upbeat: true },
+  maestro: { win: [.028, .06, .11], corr: .95, inertia: [.65, 1.5], med: 2, hold: 1.8, upbeat: true }
+};
+export const lvl = () => LEVELS[S.level] || LEVELS.musicien;
 
 export const A = { ctx: null, els: [], gains: [], secs: [], secGain: {}, isStems: false, mode: 'media', meta: PIECE, ready: false };
 
@@ -67,8 +80,8 @@ export function loadMix(url, meta) {
   const el = makeEl(url); hookEl(el, null);
   A.mode = 'media'; A.isStems = false; A.meta = meta || null;
   el.addEventListener('ended', onEnded);
-  el.addEventListener('canplaythrough', () => { A.ready = true; { const l = $(window.__loadId || 'load'); if (l) l.textContent = 'Orchestre prêt.'; } }, { once: true });
-  el.addEventListener('error', () => toast("Le fichier audio n'a pas pu être lu."));
+  el.addEventListener('canplaythrough', () => { A.ready = true; { const l = $(window.__loadId || 'load'); if (l) l.textContent = L('Orchestre prêt.', 'Orchestra ready.'); } }, { once: true });
+  el.addEventListener('error', () => toast(L("Le fichier audio n'a pas pu être lu.", 'The audio file could not be read.')));
   resetMusic(); applySection(true);
 }
 // Pistes séparées : autant de fichiers que l'on veut (un par instrument), rangés par pupitre
@@ -91,14 +104,14 @@ export function loadStems(files, sameGrid = true) {
   A.els[0].addEventListener('canplaythrough', () => { A.ready = true; }, { once: true });
   A.mode = 'stems'; A.isStems = true; A.meta = sameGrid ? PIECE : null; resetMusic(); applySection(true);
   const count = {}; list.forEach(f => count[f.sec] = (count[f.sec] || 0) + 1);
-  toast(list.length + ' pistes chargées — ' + Object.entries(count).map(([s, n]) => SEC_NAME[s] + ' ×' + n).join(' · '));
+  toast(list.length + L(' pistes chargées — ', ' tracks loaded — ') + Object.entries(count).map(([s, n]) => SEC_NAME[s] + ' ×' + n).join(' · '));
   return list;
 }
 export function loadSynth() {
   teardown();
   A.mode = 'synth'; A.isStems = true; A.meta = PIECE; A.ready = true;
   resetMusic(); applySection(true);
-  toast('Orchestre synthétique : 4 pistes séparées, solo 100 % isolé.');
+  toast(L('Orchestre synthétique : 4 pistes séparées, solo 100 % isolé.', 'Synthetic orchestra: 4 separate tracks, 100 % isolated solos.'));
 }
 
 /* ---------- Orchestre synthétique multipiste ----------
@@ -230,7 +243,7 @@ export function applySection(quiet) {
       [A.hp1, A.hp2].forEach(f => f.frequency.setTargetAtTime(lo, t, .05));
       [A.lp1, A.lp2].forEach(f => f.frequency.setTargetAtTime(hi, t, .05));
       A.dryG.gain.setTargetAtTime(dbToGain(-24), t, .08); A.isoG.gain.setTargetAtTime(1.25, t, .08);
-      if (!quiet && !applySection.told) { applySection.told = true; toast(PIECE.synth ? 'Mixage unique : le pupitre est isolé par filtrage (le reste à -24 dB). Pour un solo 100 % pur, choisissez « Orchestre synthétique » dans Réglages.' : 'Le pupitre est mis en avant par filtrage de l’enregistrement (le reste à -24 dB). Pour un solo 100 % pur, chargez un fichier par pupitre (Réglages › Son).', 6500); }
+      if (!quiet && !applySection.told) { applySection.told = true; toast(L('Le pupitre est mis en avant par filtrage de l’enregistrement (le reste à -24 dB). Pour un solo 100 % pur, chargez un fichier par pupitre.', 'The section is brought forward by filtering the recording (the rest at -24 dB). For a 100 % pure solo, load one file per section.'), 6500); }
     } else { A.dryG.gain.setTargetAtTime(1, t, .08); A.isoG.gain.setTargetAtTime(0, t, .08); }
   }
 }
@@ -308,7 +321,7 @@ export const beatModeDefault = () => ((grid() ? grid().oneUnit : 1) > 1 ? 'mesur
 export const unitBeats = () => (S.pattern !== 1 ? 1 : (S.beatMode || beatModeDefault()) === 'mesure' ? meter() : 1);
 export function setBeatMode(m) {
   if (m === S.beatMode) return;
-  S.beatMode = m; S.intervals = []; S.lastIctus = nowS(); emit('beatmode');
+  S.beatMode = m; S.intervals = []; S.ignoreGap = true; emit('beatmode');
 }
 // durée nominale d'un geste (à tempo 1), à l'endroit courant de la musique
 // = durée réelle, dans l'enregistrement, d'un geste centré sur la position courante (le rubato de
@@ -375,7 +388,8 @@ export function ictus(now) {
   // période réfractaire indexée sur le tempo réel : 35 % de la durée d'un geste
   const refractory = Math.max(.11, .35 * nominal / S.rate);
   if (gap < refractory) return;
-  const plausible = gap < Math.max(2.6, 3 * nominal / Math.max(.35, S.rate));
+  // (le premier geste après un lancement ou un changement de battue ne compte pas comme intervalle)
+  const plausible = !S.ignoreGap && gap < Math.max(2.6, 3 * nominal / Math.max(.35, S.rate)); S.ignoreGap = false;
   if (plausible) { S.intervals.push(gap); if (S.intervals.length > 4) S.intervals.shift(); } else S.intervals = [];
   S.lastIctus = now; S.flash = 1; S.ringX = S.bx; S.ringY = S.by; S.beatN = (S.beatN || 0) + 1; emit('ictus');
   if (S.phase === 'fermata' && !S.auto && !S.remote) {
@@ -385,8 +399,9 @@ export function ictus(now) {
   // DÉPART RÉALISTE : le premier geste est la levée (préparation) ; l'orchestre attaque au geste
   // suivant, au tempo que cette levée a donné (comme un vrai orchestre).
   if (!playing && !S.auto && !S.remote) {
-    if (!plausible || S.intervals.length < 1) { S.prep = now; emit('prep'); return; }
-    S.targetRate = S.rate = clamp(nominal / gap, RATE_MIN, RATE_MAX);
+    const first = !plausible || S.intervals.length < 1;
+    if (first && lvl().upbeat) { S.prep = now; emit('prep'); return; }
+    S.targetRate = S.rate = first ? (S.phase === 'idle' ? 1 : S.rate || 1) : clamp(nominal / gap, RATE_MIN, RATE_MAX);
     // l'orchestre attaque SUR un temps : premier temps du morceau au départ, temps le plus proche après une coupure
     if (A.meta && A.meta.beats) {
       const bi = S.phase === 'idle' ? alignedBeat(0, 'first') : Math.max(0, alignedBeat(beatIndex(S.musicClock), 'round'));
@@ -396,14 +411,14 @@ export function ictus(now) {
   }
   if (!S.auto && S.intervals.length >= 1 && playing) {
     // médiane des 3 derniers intervalles (un geste isolé raté n'affole pas l'orchestre)…
-    const rec = S.intervals.slice(-3), iv = [...rec].sort((x, y) => x - y), med = iv[iv.length >> 1];
+    const rec = S.intervals.slice(-lvl().med), iv = [...rec].sort((x, y) => x - y), med = iv[iv.length >> 1];
     const last = S.intervals[S.intervals.length - 1], prev = S.intervals[S.intervals.length - 2];
     // … mais deux gestes consécutifs dans le même sens = vrai accelerando / ritardando
     const trend = prev && Math.abs(last - prev) / prev < .15 && Math.abs(last - med) / med > .1;
     const est = trend ? (last + prev) / 2 : med;
     // inertie d'un orchestre réel, mais réactive : au plus −25 % / +33 % de tempo par geste
     const want = clamp(nominal / est, RATE_MIN, RATE_MAX);
-    S.targetRate = clamp(want, S.targetRate * .75, S.targetRate * 1.33);
+    S.targetRate = clamp(want, S.targetRate * lvl().inertia[0], S.targetRate * lvl().inertia[1]);
   }
   if (!S.auto && A.meta && playing) {
     // phase au moment RÉEL du geste (ictus daté dans le passé), sur l'horloge ENTENDUE
@@ -412,9 +427,9 @@ export function ictus(now) {
     // rattrapage net de 85 % de l'écart en un demi-geste : l'orchestre retombe sur votre temps suivant
     if (Math.abs(err) > .02) {
       const T = clamp(.5 * nominal / S.rate, .12, .8);
-      S.corr = clamp(1 - .85 * err * nominal / (S.rate * T), .7, 1.4); S.corrT = T;
+      S.corr = clamp(1 - lvl().corr * err * nominal / (S.rate * T), .7, 1.4); S.corrT = T;
     }
-    judge(err);
+    judge(err * nominal / Math.max(.2, S.rate));          // écart en secondes réelles
   }
   if (!playing) startPlaying();
 }
@@ -422,7 +437,7 @@ export function ictus(now) {
 export function tempoStep(dt, now) {
   let mul = 1;
   if (S.phase === 'playing' && !S.auto && !S.remote && !(S.mode === 'camera' && S.batLost)) {
-    const lim = Math.max(1.6, 2.4 * barLen() / S.rate);
+    const lim = Math.max(1.6, lvl().hold * barLen() / S.rate);
     if (now - S.lastIctus > lim) { S.phase = 'fermata'; S.fermataStart = now; }
   }
   let fadeT = S.phase === 'playing' ? 1 : 0;
@@ -479,13 +494,18 @@ function onEnded() {
 
 // Jouabilité : jugement de chaque ictus par rapport à la grille de l'enregistrement
 // (err = écart de phase en fraction de temps battu, négatif = en avance).
-const JUDGE = [[.06, 'Parfait', 1], [.13, 'Juste', .75], [.22, 'Presque', .4]];
-function judge(err) {
-  const a = Math.abs(err), j = JUDGE.find(x => a < x[0]);
-  const label = j ? j[1] : err < 0 ? 'En avance' : 'En retard';
-  const score = j ? j[2] : 0;
+const LABELS = () => [L('Parfait', 'Perfect'), L('Juste', 'Good'), L('Presque', 'Close')];
+const SCORE = [1, .75, .4], POINTS = [100, 70, 40];
+// errS : écart en secondes (négatif = geste en avance sur la musique entendue)
+function judge(errS) {
+  const a = Math.abs(errS), w = lvl().win, k = w.findIndex(x => a < x);
+  const label = k >= 0 ? LABELS()[k] : errS < 0 ? L('En avance', 'Early') : L('En retard', 'Late');
+  const score = k >= 0 ? SCORE[k] : 0;
   S.scored++; S.accSum += score;
   if (score >= .75) { S.combo++; S.bestCombo = Math.max(S.bestCombo, S.combo); } else S.combo = 0;
-  S.judge = { label, score, err, combo: S.combo }; S.judgeT = nowS();
+  S.points = (S.points || 0) + (k >= 0 ? Math.round(POINTS[k] * (1 + Math.min(S.combo, 20) * .05)) : 0);
+  (S.errHist || (S.errHist = [])).push({ ms: errS * 1000, k, t: nowS() }); if (S.errHist.length > 16) S.errHist.shift();
+  S.judge = { label, score, err: errS, combo: S.combo, k }; S.judgeT = nowS();
+  emit('judge');
 }
-export function resetScore() { S.combo = 0; S.bestCombo = 0; S.scored = 0; S.accSum = 0; S.judge = null; S.dbMin = 99; S.dbMax = -99; S.bpmMin = 999; S.bpmMax = 0; }
+export function resetScore() { S.points = 0; S.errHist = []; S.combo = 0; S.bestCombo = 0; S.scored = 0; S.accSum = 0; S.judge = null; S.dbMin = 99; S.dbMax = -99; S.bpmMin = 999; S.bpmMax = 0; }

@@ -10,6 +10,7 @@
    - Reconnexion automatique (micro-coupures), aucune exception ne fige le jeu.
    ===================================================================== */
 import { S, PIECE, toast } from './core.js';
+import { L } from './i18n.js';
 
 const PEERJS = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
 // serveur de signalisation : nuage PeerJS public par défaut ; ?peerhost=hôte&peerport=9000 pour un serveur à soi
@@ -19,11 +20,13 @@ const PREFIX = 'philharmonie-noel-v1-';
 export const NET = { role: 'solo', code: null, peer: null, conn: null, status: 'hors ligne', rtt: null, host: false, handlers: {}, retry: 0, closed: false };
 
 export const onNet = (type, fn) => { NET.handlers[type] = fn; };
+const ST_EN = { 'connecté': 'connected', 'connexion…': 'connecting…', 'en attente': 'waiting', 'reconnexion…': 'reconnecting…', 'hors ligne': 'offline', 'erreur': 'error' };
+const EX_EN = { ' — partagez le code': ' — share the code', ' — code déjà utilisé': ' — code already taken', ' — salle introuvable, nouvel essai': ' — room not found, retrying' };
 function setStatus(st, extra = '') {
   NET.status = st;
   const el = document.getElementById('netStatus'); if (!el) return;
   const color = { 'connecté': '#4fd17e', 'connexion…': '#f1c66b', 'en attente': '#f1c66b', 'reconnexion…': '#f1c66b', 'hors ligne': '#e0796f', 'erreur': '#e0796f' }[st] || '#d9c3a3';
-  el.innerHTML = `<span style="background:${color}"></span>${NET.code || ''} · ${st}${NET.rtt != null && st === 'connecté' ? ' · ' + NET.rtt + ' ms' : ''}${extra}`;
+  el.innerHTML = `<span style="background:${color}"></span>${NET.code || ''} · ${L(st, ST_EN[st] || st)}${NET.rtt != null && st === 'connecté' ? ' · ' + NET.rtt + ' ms' : ''}${L(extra, EX_EN[extra] ?? extra)}`;
   el.hidden = NET.role === 'solo';
 }
 export const makeCode = () => 'MAES-' + String(Math.floor(1000 + Math.random() * 9000));
@@ -47,7 +50,7 @@ export async function hostRoom(role, code) {
       NET.peer.on('connection', c => attach(c));
       NET.peer.on('disconnected', () => { if (!NET.closed) { setStatus('reconnexion…'); try { NET.peer.reconnect(); } catch (_) { } } });
       NET.peer.on('error', e => {
-        if (e.type === 'unavailable-id') { setStatus('erreur', ' — code déjà utilisé'); toast('Ce code de salle est déjà pris : choisissez « Créer » à nouveau pour un autre code.'); return; }
+        if (e.type === 'unavailable-id') { setStatus('erreur', ' — code déjà utilisé'); toast(L('Ce code de salle est déjà pris : choisissez « Créer » à nouveau pour un autre code.', 'This room code is taken: press “Create” again for another code.')); return; }
         setStatus('reconnexion…'); scheduleRetry(open);
       });
     } catch (e) { setStatus('erreur'); scheduleRetry(open); }
@@ -56,7 +59,7 @@ export async function hostRoom(role, code) {
   return NET.code;
 }
 export async function joinRoom(role, code) {
-  const c = normCode(code); if (!c) { toast('Code de salle invalide (ex. MAES-4281).'); return null; }
+  const c = normCode(code); if (!c) { toast(L('Code de salle invalide (ex. MAES-4281).', 'Invalid room code (e.g. MAES-4281).')); return null; }
   NET.role = role; NET.host = false; NET.code = c; NET.closed = false;
   setStatus('connexion…');
   const Peer = await lib();
@@ -81,7 +84,7 @@ function attach(conn) {
   NET.conn = conn;
   conn.on('open', () => {
     NET.retry = 0; setStatus('connecté');
-    toast(NET.role === 'regie' ? 'Régie connectée au chef d’orchestre.' : 'Ingénieur lumière connecté : ses projecteurs et son écran s’affichent chez vous.', 4000);
+    toast(NET.role === 'regie' ? L('Régie connectée au chef d’orchestre.', 'Lighting desk connected to the conductor.') : L('Ingénieur lumière connecté : ses projecteurs et son écran s’affichent chez vous.', 'Lighting engineer connected: their spotlights and screen appear on your side.'), 4000);
     send({ t: 'hello', role: NET.role, piece: PIECE.id });
     (NET.handlers.open || (() => { }))();
   });

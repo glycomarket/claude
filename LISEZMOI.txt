@@ -22,3 +22,12 @@ MAESTRO (fichier principal « Maestro-Philharmonie.html » / index.html) :
   Battue « par temps » : un geste par temps. « À la mesure » : un geste par mesure (3 en valse, 4 sinon).
   Seul en scène, la lumière se règle toute seule sur la musique (nuance, coupure, final) ;
   dès qu'un ingénieur lumière est connecté, il reprend la main.
+
+LANGUE, NIVEAU, QUALITÉ :
+  Boutons FR / EN dans le menu (ou ?lang=en). Le choix est mémorisé.
+  Niveau (menu, ou ?niveau=debutant|musicien|maestro) :
+    Débutant : l'orchestre part dès le premier geste et vous attend ; fenêtres de précision larges.
+    Musicien : équilibré (levée puis attaque).  Maestro : exigeant, l'orchestre suit au cordeau.
+  Bande de timing en bas : vos gestes en avance (gauche) ou en retard (droite) ; le point doré pulse sur les temps.
+  Qualité : Ultra 4K > Haute > Fluide > Éco. En Éco, la définition s'ajuste toute seule (aussi nette que la
+  machine le permet) et une passe de netteté compense l'agrandissement ; lumières, bloom et couleurs restent identiques.

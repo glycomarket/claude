@@ -46,6 +46,7 @@ export const S = {
   tx: innerWidth * .5, ty: innerHeight * .55, bx: innerWidth * .5, by: innerHeight * .55,
   pny: .55, vy: 0, goingDown: false,
   hist: [], trail: [], lastNode: -1, flash: 0, ringX: 0, ringY: 0,
+  level: (() => { const v = params.get('niveau') || params.get('level'); let s = null; try { s = localStorage.getItem('maestro-level'); } catch (_) { } const m = { beginner: 'debutant', musician: 'musicien' }; const x = m[v] || v || s; return ['debutant', 'musicien', 'maestro'].includes(x) ? x : 'musicien'; })(),
   sens: 1, ampScale: 1, smooth: .5, swap: false, beatMode: ['mesure', 'temps'].includes(params.get('battue')) ? params.get('battue') : null,
   musicClock: 0, idleClock: 0, started: false,
   view: params.get('view') || 'chef', showGuide: true, showScore: true,

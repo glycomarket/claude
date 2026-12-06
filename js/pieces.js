@@ -5,30 +5,31 @@
    à n'importe quel tempo, y compris quand le morceau change de tempo.
    ===================================================================== */
 import POINTILLE_BEATS from '../music/pointille/beats.js';
+import { L } from './i18n.js';
 
 function regularBeats(t0, beat, n, back = 0) { const out = []; for (let i = -back; i < n; i++) out.push(+(t0 + i * beat).toFixed(4)); return out; }
 
 export const PIECES = {
   valse: {
-    id: 'valse', title: 'La Valse de Noël', subtitle: 'Valse · 3/4 · ♩ = 180', composer: 'Enregistrement de l’orchestre',
+    id: 'valse', title: 'La Valse de Noël', subtitle: L('Valse · 3/4 · ♩ = 180', 'Waltz · 3/4 · ♩ = 180'), composer: L('Enregistrement de l’orchestre', 'Orchestra recording'),
     url: 'valse.mp3', meter: 3, oneUnit: 3,            // « battue à 1 temps » = une mesure par geste
     // grille mesurée : 1er temps fort à 11,798 s, mesure = 0,99846 s
     beats: regularBeats(11.798, 0.99846 / 3, 3 * 125, 33), downbeat: 33,
     synth: true, layout: 'symphonic',
-    sections: { violons: 'Violons', bois: 'Bois', cuivres: 'Cuivres', violoncelles: 'Violoncelles' },
+    sections: { violons: L('Violons', 'Violins'), bois: L('Bois', 'Woodwinds'), cuivres: L('Cuivres', 'Brass'), violoncelles: L('Violoncelles', 'Cellos') },
     colors: { violons: '#f2a65a', bois: '#7fd18c', cuivres: '#ffd35c', violoncelles: '#d98cff' },
     iso: { violons: [650, 7000], bois: [480, 3200], cuivres: [170, 1100], violoncelles: [35, 330] }
   },
   pointille: {
-    id: 'pointille', title: 'Une heureuse histoire écrite en pointillé…', subtitle: 'Brass band · 4/4 · ♩ ≈ 110 → 88 → 80', composer: 'Dorian Bedu — à Zoé',
+    id: 'pointille', title: 'Une heureuse histoire écrite en pointillé…', subtitle: 'Brass band · 4/4 · ♩ ≈ 110 → 88 → 80', composer: L('Dorian Bedu — à Zoé', 'Dorian Bedu — for Zoé'),
     url: 'music/pointille/pointille.mp3', meter: 4, oneUnit: 1,  // un geste par temps
     beats: POINTILLE_BEATS, downbeat: 2, synth: false, layout: 'brass',   // intro en 2/4 (14 temps) puis 4/4
-    sections: { violons: 'Trompettes', bois: 'Cors', cuivres: 'Trombones', violoncelles: 'Tuba & percus.' },
+    sections: { violons: L('Trompettes', 'Trumpets'), bois: L('Cors', 'Horns'), cuivres: 'Trombones', violoncelles: L('Tuba & percus.', 'Tuba & perc.') },
     // pistes séparées → pupitres (noms de fichiers des instruments de la partition)
     stemMap: { violoncelles: /tuba|timbal|timpan|glock|tubular|cloche|caisse|snare|cymb|perc/, bois: /\bcor\b|cors|horn|\bcor[ _-]?en|cor ?\d/, cuivres: /trombon|euph|baryton/, violons: /tromp|trump|cornet|picc/ },
     colors: { violons: '#ffd35c', bois: '#f2a65a', cuivres: '#e8b552', violoncelles: '#d98cff' },
     iso: { violons: [700, 6000], bois: [300, 1500], cuivres: [150, 900], violoncelles: [30, 260] },
-    parts: [[0, 'Partie 1 — la rencontre'], [109.6, 'Partie 2 — les pointillés'], [203, 'Partie 3 — le nouveau point']],
+    parts: [[0, L('Partie 1 — la rencontre', 'Part 1 — the meeting')], [109.6, L('Partie 2 — les pointillés', 'Part 2 — the dotted lines')], [203, L('Partie 3 — le nouveau point', 'Part 3 — the new point')]],
     // partition : pages (images) et repères mesure → page / temps
     score: {
       pages: Array.from({ length: 18 }, (_, i) => `music/pointille/page-${String(i + 4).padStart(2, '0')}.jpg`),
