@@ -178,7 +178,7 @@ function synthTick() {
   if (A.mode !== 'synth' || !A.ctx) return;
   const now = A.ctx.currentTime;
   if (!SY.playing) { SY.last = now; return; }
-  SY.pos += (now - SY.last) * S.rate; SY.last = now;
+  SY.pos += (now - SY.last) * S.rate * (S.corr || 1); SY.last = now;
   const ahead = SY.pos + .14 * S.rate;
   while (SY.idx < SY.ev.length && SY.ev[SY.idx].t < ahead) {
     const e = SY.ev[SY.idx++];
@@ -199,11 +199,11 @@ let rateT = 0;
 function aRate(r) {
   if (A.mode === 'synth' || !A.els.length) return;
   const t = performance.now(), m = A.els[0].currentTime;
-  if (t - rateT < 90) return;
+  if (t - rateT < 35) return;
   A.els.forEach((e, i) => {
     let want = r;
     if (i && A.mode === 'stems') { const d = m - e.currentTime; if (Math.abs(d) > .015) want = r * (1 + clamp(d * 1.5, -.06, .06)); }
-    if (Math.abs(e.playbackRate - want) / want > .012) { e.playbackRate = clamp(want, .25, 4); rateT = t; }
+    if (Math.abs(e.playbackRate - want) / want > .008) { e.playbackRate = clamp(want, .25, 4); rateT = t; }
   });
 }
 export function resetMusic() {
@@ -311,12 +311,47 @@ export function setBeatMode(m) {
   S.beatMode = m; S.intervals = []; S.lastIctus = nowS(); emit('beatmode');
 }
 // durée nominale d'un geste (à tempo 1), à l'endroit courant de la musique
-export function barLen() { return beatLen() * unitBeats(); }
+// = durée réelle, dans l'enregistrement, d'un geste centré sur la position courante (le rubato de
+// l'enregistrement est pris en compte : une mesure n'est pas « 4 × le temps en cours »)
+export function barLen() {
+  const g = grid(), u = unitBeats(); if (!g) return u;
+  const bi = beatIndex(clock()); return Math.max(.05, beatTime(bi + u / 2) - beatTime(bi - u / 2));
+}
 export function ictusFactor() { return S.pattern === 1 ? 1 : meter(); }
 export const musicBars = clk => (beatIndex(clk) - (grid() ? grid().downbeat : 0)) / meter();
 const mod1 = x => ((x % 1) + 1) % 1;
+// Latence de sortie audio : ce que l'on ENTEND a ce retard sur la position du lecteur.
+// Toute la synchro (phase, jugement, musiciens à l'écran) se fait sur l'horloge entendue.
+export const outLat = () => (A.ctx ? clamp((A.ctx.outputLatency || 0) + (A.ctx.baseLatency || 0), 0, .25) : 0);
+export const heardClock = () => {
+  if (S.phase === 'idle') return S.idleClock;
+  const eff = S.rate * (S.corr || 1);
+  // position prolongée jusqu'à l'instant présent (un geste arrive souvent entre deux images)
+  const ahead = S.phase === 'playing' && S.clockT ? clamp(nowS() - S.clockT, 0, .1) * eff : 0;
+  return Math.max(0, S.musicClock + ahead - outLat() * eff);
+};
+// instant (s) du temps d'indice i (fractionnaire), grille prolongée avant le premier et après le dernier temps
+export function beatTime(i) {
+  const g = grid(); if (!g) return i;
+  const b = g.beats, n = b.length;
+  if (i <= 0) return b[0] + i * (b[1] - b[0]);
+  if (i >= n - 1) return b[n - 1] + (i - n + 1) * (b[n - 1] - b[n - 2]);
+  const k = Math.floor(i); return b[k] + (i - k) * (b[k + 1] - b[k]);
+}
+// place le lecteur (attaque sur un temps) ; pré-roulement de 15 ms pour ne pas manger l'attaque
+function seekMusic(t) {
+  if (A.mode === 'synth' || !A.els.length) return;
+  t = Math.max(0, t - .015); S.musicClock = t;
+  A.els.forEach(e => { try { e.currentTime = t; } catch (_) { } });
+}
+// temps du geste le plus proche (par temps : n'importe quel temps ; à la mesure : un premier temps)
+function alignedBeat(bi, mode) {
+  const g = grid(); if (!g) return bi;
+  const u = unitBeats(), d = g.downbeat || 0;
+  return d + (mode === 'first' ? Math.ceil((bi - d) / u - 1e-6) : Math.round((bi - d) / u)) * u;
+}
 export function musicPhase() {
-  const bi = beatIndex(clock()) - (grid() ? grid().downbeat : 0);
+  const bi = beatIndex(heardClock()) - (grid() ? grid().downbeat : 0);
   return S.pattern === 1 ? mod1(bi / unitBeats()) : mod1(bi / meter());
 }
 // tempo musical courant affiché : ♩ = 60 / durée du temps × vitesse
@@ -328,7 +363,9 @@ export function startPlaying() {
   if (S.phase === 'finished') return;
   S.phase = 'playing';
   aPlay();
-  A.fadeG.gain.setTargetAtTime(1, A.ctx.currentTime, .12);
+  // attaque franche : fondu d'entrée de quelques millisecondes seulement (anti-clic)
+  A.fadeG.gain.cancelScheduledValues(A.ctx.currentTime);
+  A.fadeG.gain.setTargetAtTime(1, A.ctx.currentTime, .012); tempoStep.lf = 1;
 }
 
 export function ictus(now) {
@@ -350,24 +387,33 @@ export function ictus(now) {
   if (!playing && !S.auto && !S.remote) {
     if (!plausible || S.intervals.length < 1) { S.prep = now; emit('prep'); return; }
     S.targetRate = S.rate = clamp(nominal / gap, RATE_MIN, RATE_MAX);
-    S.corr = 1; startPlaying(); return;
+    // l'orchestre attaque SUR un temps : premier temps du morceau au départ, temps le plus proche après une coupure
+    if (A.meta && A.meta.beats) {
+      const bi = S.phase === 'idle' ? alignedBeat(0, 'first') : Math.max(0, alignedBeat(beatIndex(S.musicClock), 'round'));
+      seekMusic(beatTime(bi));
+    }
+    S.corr = 1; S.corrT = 0; startPlaying(); return;
   }
   if (!S.auto && S.intervals.length >= 1 && playing) {
-    // médiane des derniers intervalles (un geste isolé raté n'affole pas l'orchestre)…
-    const iv = [...S.intervals].sort((x, y) => x - y), med = iv[iv.length >> 1];
+    // médiane des 3 derniers intervalles (un geste isolé raté n'affole pas l'orchestre)…
+    const rec = S.intervals.slice(-3), iv = [...rec].sort((x, y) => x - y), med = iv[iv.length >> 1];
     const last = S.intervals[S.intervals.length - 1], prev = S.intervals[S.intervals.length - 2];
     // … mais deux gestes consécutifs dans le même sens = vrai accelerando / ritardando
-    const trend = prev && Math.abs(last - prev) / prev < .15 && Math.abs(last - med) / med > .12;
+    const trend = prev && Math.abs(last - prev) / prev < .15 && Math.abs(last - med) / med > .1;
     const est = trend ? (last + prev) / 2 : med;
-    // inertie d'un orchestre réel : au plus −18 % / +22 % de tempo par geste
+    // inertie d'un orchestre réel, mais réactive : au plus −25 % / +33 % de tempo par geste
     const want = clamp(nominal / est, RATE_MIN, RATE_MAX);
-    S.targetRate = clamp(want, S.targetRate * .82, S.targetRate * 1.22);
+    S.targetRate = clamp(want, S.targetRate * .75, S.targetRate * 1.33);
   }
   if (!S.auto && A.meta && playing) {
-    // l'ictus peut être daté dans le passé (point bas réel du geste) : on recule la phase d'autant
-    const lag = Math.max(0, nowS() - now) * S.rate / nominal;
-    const ph = (((musicPhase() * factor - lag) % 1) + 1) % 1, err = ph > .5 ? ph - 1 : ph;
-    S.corr = clamp(1 - err * .35, .88, 1.12); S.corrT = .6;
+    // phase au moment RÉEL du geste (ictus daté dans le passé), sur l'horloge ENTENDUE
+    const lag = Math.max(0, nowS() - now) * S.rate * (S.corr || 1) / nominal;
+    const ph = (((musicPhase() * factor - lag) % 1) + 1) % 1, err = ph > .5 ? ph - 1 : ph;   // > 0 : orchestre en avance
+    // rattrapage net de 85 % de l'écart en un demi-geste : l'orchestre retombe sur votre temps suivant
+    if (Math.abs(err) > .02) {
+      const T = clamp(.5 * nominal / S.rate, .12, .8);
+      S.corr = clamp(1 - .85 * err * nominal / (S.rate * T), .7, 1.4); S.corrT = T;
+    }
     judge(err);
   }
   if (!playing) startPlaying();
@@ -386,23 +432,31 @@ export function tempoStep(dt, now) {
     if (k >= 1) { aPause(); S.phase = 'paused'; }
   }
   if (S.auto && !S.remote) S.targetRate = 1;
-  S.corrT -= dt; if (S.corrT <= 0) S.corr = lerp(S.corr, 1, clamp(dt * 3, 0, 1));
-  const goal = S.targetRate * S.corr * mul;
-  S.rate += (goal - S.rate) * clamp(dt * 3.2, 0, 1);
+  // tempo (lissé) et correction de phase (nette, limitée dans le temps) sont séparés :
+  // la correction n'est plus « bavée » par le lissage → l'orchestre se recale tout de suite
+  S.clockT = now;
+  S.corrT -= dt; if (S.corrT <= 0) S.corr = 1;
+  S.rate += (S.targetRate * mul - S.rate) * clamp(dt * 6, 0, 1);
+  const eff = S.rate * S.corr;
   if (S.phase === 'playing' || S.phase === 'fermata') {
-    aRate(S.rate);
+    aRate(eff);
     if (A.mode === 'synth') { synthTick(); S.musicClock = SY.pos; }
     else {
-      S.musicClock += dt * S.rate;
-      // horloge musicale lissée sur le lecteur (pas de saut visible, pas de dérive)
+      // horloge musicale = position RÉELLE du lecteur, prolongée entre deux mises à jour de currentTime
+      // (le lecteur n'actualise sa position que par paquets) : aucune dérive entre ce que l'on calcule
+      // et ce que l'on entend, donc pas de retard qui s'installe
       const el = A.els[0];
-      if (el && !el.paused && !el.seeking) { const d = el.currentTime - S.musicClock; if (Math.abs(d) > .3) S.musicClock = el.currentTime; else S.musicClock += d * clamp(dt * 5, 0, 1); }
+      if (el && !el.paused && !el.seeking) {
+        if (el.currentTime !== A.elSeen) { A.elSeen = el.currentTime; A.elSeenT = now; }
+        const est = A.elSeen + (now - A.elSeenT) * el.playbackRate;
+        S.musicClock = Math.abs(est - S.musicClock) > .3 || est > S.musicClock ? est : S.musicClock + (est - S.musicClock) * clamp(dt * 8, 0, 1);
+      } else S.musicClock += dt * eff;
       syncStems();
     }
   } else S.idleClock += dt;
   if (A.ctx) {
     const t = A.ctx.currentTime;
-    if (Math.abs(fadeT - (tempoStep.lf ?? -1)) > .01) { A.fadeG.gain.setTargetAtTime(fadeT, t, .15); tempoStep.lf = fadeT; }
+    if (Math.abs(fadeT - (tempoStep.lf ?? -1)) > .01) { A.fadeG.gain.setTargetAtTime(fadeT, t, fadeT > (tempoStep.lf ?? 0) ? .012 : .15); tempoStep.lf = fadeT; }
     if (Math.abs(S.db - (tempoStep.ld ?? 99)) > .25) { A.master.gain.setTargetAtTime(dbToGain(S.db), t, .08); tempoStep.ld = S.db; }
   }
 }

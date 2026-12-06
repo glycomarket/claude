@@ -18,7 +18,7 @@ const ROMAN = ['I', 'II', 'III', 'IV'];
 
 const CSS = `
 :root{--m-gold:#e9c77b;--m-gold2:#b8893a;--m-ink:#f4ece1;--m-mute:#a99a88;--m-line:rgba(233,199,123,.22);--m-glass:rgba(12,10,12,.72)}
-.mg{background:var(--m-glass);border:1px solid var(--m-line);border-radius:14px;backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 14px 40px rgba(0,0,0,.55)}
+.mg{background:rgba(12,10,12,.86);border:1px solid var(--m-line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 #mDock{position:fixed;z-index:40;top:14px;right:14px;display:flex;gap:8px;align-items:stretch;color:var(--m-ink);pointer-events:none;font-family:Inter,system-ui,sans-serif}
 #mHud{display:flex;padding:8px 6px}#mHud>div{padding:0 14px;border-left:1px solid var(--m-line);min-width:70px}#mHud>div:first-child{border:0}
 #mHud small{display:block;font:600 9.5px Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--m-mute);margin-bottom:2px}
@@ -67,6 +67,19 @@ const CSS = `
 .mLegend div{text-align:center;padding:12px 8px;border-top:1px solid var(--m-line)}.mLegend b{display:block;font:600 10px Inter,sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--m-gold);margin-bottom:4px}.mLegend span{font:italic 500 17px 'Cormorant Garamond',serif;color:#e6d8c3}
 .mStatus{font:400 12px Inter,sans-serif;color:var(--m-mute);text-align:center}
 [hidden]{display:none!important}
+/* ---------- interface selon le rôle ---------- */
+body.m-cond #console{display:none!important}
+body.m-regie #mChips,body.m-regie #mPad{display:none!important}
+/* ---------- carte de départ (jeu lancé depuis le site : les choix sont déjà faits) ---------- */
+#mStart{position:fixed;inset:0;z-index:62;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at 50% 45%,rgba(20,12,8,.35),rgba(4,3,5,.86) 75%);color:var(--m-ink);font-family:Inter,system-ui,sans-serif}
+#mStart .card{width:min(560px,100%);padding:30px 30px 24px;text-align:center}
+#mStart .over{font:600 10.5px Inter,sans-serif;letter-spacing:.28em;text-transform:uppercase;color:var(--m-gold)}
+#mStart .comp{margin-top:16px;font:600 11px Inter,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--m-mute)}
+#mStart h2{font:italic 500 clamp(30px,4.6vw,44px)/1.08 'Cormorant Garamond',serif;margin:6px 0 4px;color:#fff7e6}
+#mStart .who{font:400 13px Inter,sans-serif;color:var(--m-mute);margin-bottom:18px}
+#mStart .mSeg{margin-top:8px}#mStart .mSegLbl{margin-top:12px}
+#mStart .mCTA{margin-top:20px;min-width:min(340px,100%)}
+#mStart .hint{margin-top:12px;font:400 12px Inter,sans-serif;color:var(--m-mute)}
 .mHero{position:relative;margin:0 auto clamp(16px,3vh,28px);height:clamp(150px,26vh,270px);border-radius:18px;overflow:hidden;border:1px solid var(--m-line);box-shadow:0 24px 60px rgba(0,0,0,.55)}
 .mHero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 58%;transform:scale(1.04);animation:mKen 28s ease-in-out infinite alternate}
 .mHero::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,4,6,.05) 30%,rgba(6,4,6,.82)),radial-gradient(ellipse at 50% 120%,transparent 40%,rgba(0,0,0,.45))}
@@ -100,7 +113,7 @@ const SVG = {
   listen: '<svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>'
 };
 const ROLE_INFO = {
-  solo: { ic: '🎼', t: 'Diriger', d: 'Seul en scène : vous dirigez, la console lumière reste à portée de main.' },
+  solo: { ic: '🎼', t: 'Diriger', d: 'Seul en scène : vous dirigez, la lumière suit la musique toute seule.' },
   chef: { ic: '🤝', t: 'Diriger à deux', d: 'Vous êtes le chef ; un ingénieur lumière vous rejoint depuis un autre PC.' },
   regie: { ic: '💡', t: 'Régie lumière', d: 'Projecteurs, couleurs, effets et écran — sur un ou deux écrans.' },
   listen: { ic: '🎧', t: 'Écouter', d: 'Installez-vous : l’orchestre joue la partition au tempo écrit.' }
@@ -137,6 +150,16 @@ export function buildUI(api) {
     <div class="mLegend"><div><b>Main droite</b><span>donne le tempo</span></div><div><b>Main gauche · hauteur</b><span>règle la nuance</span></div><div><b>Main gauche · côté</b><span>choisit le pupitre</span></div><div><b>Poing fermé</b><span>coupe l’orchestre</span></div></div>
   </div></div>
   <div id="mEnd" hidden><div class="card mg"><h2>Bravo !</h2><p>La salle se lève — l’orchestre salue son chef.</p><div class="stats"><div><small>Précision</small><b id="eAcc">—</b></div><div><small>Meilleure série</small><b id="eCombo">—</b></div><div><small>Tempo</small><b id="eTempo">—</b></div><div><small>Nuances</small><b id="eDyn">—</b></div></div><div class="row"><button class="mCTA" id="eAgain" style="min-width:220px">Rejouer</button><button class="mBtn" id="eProg">Programme</button></div></div></div>
+  <div id="mStart" hidden><div class="card mg">
+    <div class="over" id="sOver">Philharmonie Luxembourg · Grand Auditorium</div>
+    <div class="comp">${PIECE.composer || ''}</div><h2>${PIECE.title}</h2><div class="who" id="sWho"></div>
+    <div id="sDir"><div class="mSegLbl">Battue <span>touche T pendant le concert</span></div>
+      <div class="mSeg" id="sBeat"><button data-bm="temps">Par temps<small>un geste = un temps</small></button><button data-bm="mesure">À la mesure<small>un geste = une mesure (${meter()} temps)</small></button></div>
+      <div class="mSegLbl">Direction</div>
+      <div class="mSeg" id="sMode"><button data-dm="cam">Caméra · deux mains</button><button data-dm="mouse">Souris &amp; clavier</button></div></div>
+    <button class="mCTA" id="sGo">Lever la baguette</button>
+    <div class="hint" id="sHint">Échap : pause · J : battre au clavier</div>
+  </div></div>
   <div id="mConsoleBar"><b>Régie lumière</b><span id="mConsoleInfo">Console reliée à la salle — chaque réglage s’affiche aussitôt sur l’autre écran.</span><button class="mBtn" id="mFull">⛶ Plein écran</button></div>`;
   document.body.appendChild(box);
   const ui = document.getElementById('ui'); if (ui) ui.prepend($('mConsoleBar'));
@@ -168,12 +191,36 @@ export function buildUI(api) {
   // ---------- pistes séparées ----------
   $('mStems').onchange = e => { const f = [...e.target.files]; if (!f.length) return; import('../js/audio.js').then(m => { m.initAudio(); const l = api.loadStems(f); $('mStemsInfo').textContent = l.length + ' pistes · ' + SECTIONS.map(s => SEC_NAME[s] + ' ' + l.filter(x => x.sec === s).length).join(' · '); }); };
   // ---------- départ ----------
+  // ---------- carte de départ / pause (mode intégré au site) ----------
+  let sMode = api.startMode || 'cam';
+  const syncSMode = () => document.querySelectorAll('#sMode button').forEach(b => b.classList.toggle('on', b.dataset.dm === sMode));
+  document.querySelectorAll('#sMode button').forEach(b => b.onclick = () => { sMode = b.dataset.dm; mode = sMode; syncSMode(); });
+  document.querySelectorAll('#sBeat button').forEach(b => b.onclick = () => api.toggleBeatMode(b.dataset.bm));
+  syncSMode();
+  const WHO = { solo: 'Vous dirigez l’orchestre', chef: 'Vous dirigez · un ingénieur lumière vous rejoint', regie: 'Régie lumière · la musique suit le chef', listen: 'Concert · l’orchestre joue au tempo écrit' };
+  const fillStart = () => {
+    const paused = S.started;
+    $('sOver').textContent = paused ? 'Pause' : 'Philharmonie Luxembourg · Grand Auditorium';
+    $('sWho').textContent = WHO[S.role] || WHO.solo;
+    $('sDir').hidden = !(S.role === 'solo' || S.role === 'chef');
+    $('sGo').textContent = paused ? 'Reprendre' : CTA[S.role] || CTA.solo;
+    $('sHint').textContent = S.role === 'regie' ? 'Échap : pause' : 'Échap : pause · J : battre au clavier · T : changer de battue';
+  };
+  $('sGo').onclick = () => {
+    if (S.started && S.role !== 'listen') { const want = sMode; $('mStart').hidden = true; if ((want === 'cam') !== (S.mode === 'camera')) api.begin(want); return; }
+    $('mStart').hidden = true;
+    if (S.role === 'listen') { S.role = 'solo'; return api.begin('auto'); }
+    if (S.role === 'regie') return api.begin('regie', { twoScreens: new URLSearchParams(location.search).get('twoscreens') === '1' });
+    api.begin(sMode);
+  };
+  if (api.embed) { $('mModal').hidden = true; fillStart(); $('mStart').hidden = false; $('mOpen').textContent = 'Pause'; }
   $('mGo').onclick = () => {
     if (S.role === 'listen') { S.role = 'solo'; return api.begin('auto'); }
     if (S.role === 'regie') return api.begin('regie', { twoScreens: $('mTwo').checked });
     api.begin(mode);
   };
-  $('mOpen').onclick = () => { $('mModal').hidden = false; };
+  $('mOpen').onclick = () => { if (api.embed) { fillStart(); $('mStart').hidden = false; } else $('mModal').hidden = false; };
+  $('eProg').hidden = !!api.embed;
   document.querySelectorAll('#mBeat button').forEach(b => b.onclick = () => api.toggleBeatMode(b.dataset.bm));
   $('mBeatHud').onclick = () => api.toggleBeatMode();
   $('eAgain').onclick = () => api.replay();
@@ -190,9 +237,11 @@ export function buildUI(api) {
 
   let hudT = 0;
   return {
+    hideStart() { $('mStart').hidden = true; },
+    toggleStart() { if ($('mStart').hidden) { fillStart(); $('mStart').hidden = false; } else $('sGo').click(); },
     syncBeatMode() {
       const m = S.beatMode || 'temps';
-      document.querySelectorAll('#mBeat button').forEach(b => b.classList.toggle('on', b.dataset.bm === m));
+      document.querySelectorAll('#mBeat button,#sBeat button').forEach(b => b.classList.toggle('on', b.dataset.bm === m));
       $('mBeatLbl').textContent = m === 'mesure' ? 'mesure' : 'temps';
     },
     showEnd() {
@@ -207,6 +256,9 @@ export function buildUI(api) {
     syncSection() { document.querySelectorAll('#mChips button').forEach(b => b.classList.toggle('on', b.dataset.msec === S.section)); },
     draw(now) {
       const W = innerWidth, H = innerHeight;
+      const busy = S.mode === 'camera' || S.flash > .02 || (S.prepT && now - S.prepT < 1.5) || (S.judge && now - S.judgeT < 1.2);
+      if (!busy && !this.drawn) { if (now - hudT >= .1) this.hud(now); return; }
+      this.drawn = busy;
       g.clearRect(0, 0, W, H);
       drawCameraHUD(g, W, H);
       // baguette (caméra / souris) : traînée dorée + anneau d'ictus
@@ -221,12 +273,17 @@ export function buildUI(api) {
       g.textAlign = 'center';
       if (S.prepT && now - S.prepT < 1.4 && S.phase !== 'playing') { g.fillStyle = `rgba(233,199,123,${1 - (now - S.prepT) / 1.4})`; g.font = "italic 500 32px 'Cormorant Garamond',serif"; g.fillText('Levée… l’orchestre attaque au prochain temps', W / 2, H * .28); }
       if (S.judge && !S.auto && now - S.judgeT < 1.1) { const k = (now - S.judgeT) / 1.1; g.globalAlpha = 1 - k * k; g.fillStyle = S.judge.score >= .75 ? '#f3e2b0' : '#f0a99c'; g.font = "italic 600 30px 'Cormorant Garamond',serif"; g.fillText(S.judge.label + (S.judge.combo >= 3 ? '   ×' + S.judge.combo : ''), W / 2, H * .34 - k * 26); g.globalAlpha = 1; }
-      if (now - hudT < .1) return; hudT = now;
-      $('mTempo').textContent = '♩ ' + Math.round(currentBPM());
-      $('mDyn').textContent = nuance(S.db);
-      $('mSec').textContent = SEC_NAME[S.section] || 'Tutti';
-      $('mState').textContent = { idle: 'en attente', playing: 'joue', fermata: "point d'orgue", paused: 'coupure', finished: 'bravo !' }[S.phase];
-      $('mAcc').textContent = S.auto ? 'auto' : S.scored ? Math.round(S.accSum / S.scored * 100) + ' %' : '—';
+      if (now - hudT >= .1) this.hud(now);
+    },
+    // panneau du haut, 10 fois par seconde, et seulement les valeurs qui ont changé (pas de mise en page inutile)
+    hud(now) {
+      hudT = now;
+      const set = (id, v) => { const el = $(id); if (el && el.textContent !== v) el.textContent = v; };
+      set('mTempo', '♩ ' + Math.round(currentBPM()));
+      set('mDyn', nuance(S.db));
+      set('mSec', SEC_NAME[S.section] || 'Tutti');
+      set('mState', { idle: 'en attente', playing: 'joue', fermata: "point d'orgue", paused: 'coupure', finished: 'bravo !' }[S.phase]);
+      set('mAcc', S.auto ? 'auto' : S.scored ? Math.round(S.accSum / S.scored * 100) + ' %' : '—');
     }
   };
 }

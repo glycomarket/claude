@@ -67,11 +67,15 @@ export function lightsStep(bar) {
   else if (idle) { tm = .8; tb = .35; th = .5; thz = .3; tg = .35; }
   else if (now < cutUntil || S.phase === 'paused') { tm = .1; tb = .15; th = .02; thz = .4; tg = .1; }
   else { tm = (fermata ? .5 : .62) + .38 * dyn; tb = .3 + .65 * dyn; th = .03; thz = .35 + .55 * dyn; tg = (LIGHT.gobo ? LIGHT.gobo.lvl : .5) * (.55 + .45 * dyn); }
-  const k = clamp(dt * (now < cutUntil ? 14 : 1.8), 0, 1), ease = (key, v) => { r[key] += (v - r[key]) * k; };
+  let moved = 0;
+  const k = clamp(dt * (now < cutUntil ? 14 : 1.8), 0, 1), ease = (key, v) => { const d = (v - r[key]) * k; r[key] += d; moved += Math.abs(d); };
   ease('master', tm); ease('beam', tb); ease('house', th); ease('haze', thz); ease('width', LIGHT.width ?? .5);
-  r.gobo.lvl += (tg - r.gobo.lvl) * k; r.gobo.speed += ((LIGHT.gobo ? LIGHT.gobo.speed : .2) * (.6 + .8 * dyn) - r.gobo.speed) * k;
-  r.pulse = playing && dyn > .55;                 // les projecteurs « respirent » sur chaque temps dans les forte
-  window.__render && window.__render();
+  const gl = (tg - r.gobo.lvl) * k; r.gobo.lvl += gl; moved += Math.abs(gl);
+  r.gobo.speed += ((LIGHT.gobo ? LIGHT.gobo.speed : .2) * (.6 + .8 * dyn) - r.gobo.speed) * k;
+  const pulse = playing && dyn > .55;             // les projecteurs « respirent » sur chaque temps dans les forte
+  if (pulse !== r.pulse) { r.pulse = pulse; moved = 1; }
+  // ne redemande une image que si la lumière a réellement changé (pas de rendu inutile à l'arrêt)
+  if (moved > 2e-4 && window.__render) window.__render();
 }
 on('cutoff', () => { cutUntil = nowS() + .9; });
 on('ended', () => { level = -1; });
