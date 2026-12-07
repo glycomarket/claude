@@ -22,6 +22,7 @@ import { cutoff } from '../js/audio.js';
 import { NET, hostRoom, joinRoom, send, onNet, keepAwake, compressPhoto } from '../js/network.js';
 import { buildUI, $ } from './ui.js';
 import { translateMaquette } from './i18n-maquette.js';
+import { installDiag } from './diag.js';
 import { installAnimation } from './animate.js';
 
 const DISPLAY = URLQ.get('display');
@@ -49,7 +50,9 @@ function begin(kind, opts = {}) {
   // fluidité : la maquette démarre en « Ultra 4K » (jusqu'à 3× la définition de l'écran) ; pour diriger
   // on passe en « Haute » (même rendu, définition native), et en « Fluide » sur petite machine avec caméra
   // avec la caméra, la détection partage le GPU : départ en « Fluide » (le gouverneur descend en « Éco » si besoin)
-  if (DISPLAY !== 'console' && !URLQ.get('q') && !S.started && !MOBILE) { try { window.__q && window.__q(kind === 'cam' ? 'fluide' : 'haute'); } catch (_) { } }
+  // qualité de départ selon la carte graphique RÉELLE : dédiée → Haute (Fluide avec caméra), intégrée → Fluide,
+  // rendu logiciel → Éco (le gouverneur affine ensuite)
+  if (DISPLAY !== 'console' && !URLQ.get('q') && !S.started && !MOBILE) { const k = (window.__gpu || {}).kind; try { window.__q && window.__q(k === 'logiciel' ? 'eco' : k === 'integree' || kind === 'cam' ? 'fluide' : 'haute'); } catch (_) { } }
   // téléphone / tablette : plein écran et paysage (là où le navigateur le permet)
   if (MOBILE && !S.started) { try { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen({ navigationUI: 'hide' }); p && p.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { })).catch(() => { }); } catch (_) { } }
   S.started = true; if (S.phase !== 'playing') { S.lastIctus = nowS(); S.ignoreGap = true; } S.auto = kind === 'auto'; S.remote = S.role === 'regie';
@@ -266,6 +269,7 @@ S.prio = (() => { let p = URLQ.get('prio'); try { p = p || localStorage.getItem(
 ui = buildUI({ embed: EMBED, mobile: MOBILE, setPrio: p => setPrio(p), startMode: URLQ.get('mode') === 'mouse' || (MOBILE && URLQ.get('mode') !== 'cam') ? 'mouse' : 'cam', begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
 if (!S.beatMode) S.beatMode = beatModeDefault(); ui.syncBeatMode(); applyRoleUI();
 translateMaquette();
+const GPU = DISPLAY === 'console' ? { kind: 'inconnue' } : installDiag();
 // la maquette s'ouvre en « Ultra 4K » (jusqu'à 3× la définition de l'écran) : « Haute » dès le chargement
 // téléphone / tablette : profil allégé d'emblée (Éco à 90 % de définition, ajustée ensuite ; ombres une image sur six)
 if (MOBILE) {
@@ -274,7 +278,7 @@ if (MOBILE) {
   window.__ecoMax = Math.min(3, devicePixelRatio || 1); window.__ecoScale = Math.min(1, 1.25 / window.__ecoMax);
   applyPrio();
 }
-if (DISPLAY !== 'console' && !URLQ.get('q')) { try { window.__q && window.__q(MOBILE ? 'eco' : 'haute'); } catch (_) { } }
+if (DISPLAY !== 'console' && !URLQ.get('q')) { try { window.__q && window.__q(MOBILE || GPU.kind === 'logiciel' ? 'eco' : GPU.kind === 'integree' ? 'fluide' : 'haute'); } catch (_) { } }
 if (URLQ.get('room') && S.role !== 'solo') (URLQ.get('host') === '1' ? hostRoom : joinRoom)(S.role, URLQ.get('room')).catch(() => { });
 addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
