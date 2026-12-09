@@ -13,8 +13,13 @@
   par `maestro/i18n-maquette.js`. Tout nouveau texte visible passe par `L()`.
 - Paramètres du jeu : `piece`, `role`, `embed=1` (lancé depuis le site : carte de départ seule), `mode=cam|mouse`,
   `battue=temps|mesure`, `niveau=debutant|musicien|maestro`, `lang`, `room`/`host`, `twoscreens`, `display=console`, `q`.
-- Qualité : 4 niveaux (`ultra`, `haute`, `fluide`, `eco`) ; `eco` = définition dynamique (`window.__ecoScale`)
-  + netteté dans la passe finale ; gouverneur d'images dans `maestro/addon.js`.
+- Qualité : 4 niveaux (`ultra`, `haute`, `fluide`, `eco`) ; Haute, Fluide et Éco à la définition NATIVE de l'écran
+  (devicePixelRatio, ≤ 2) — ils ne diffèrent que par les effets ; Ultra = suréchantillonnage ×1,5 (≤ 8,3 Mpx). Ombres
+  recalculées 1 image sur 1/2/3/3 (Ultra/Haute/Fluide/Éco). Bouton « Qualité » : Auto → Ultra → Haute → Fluide → Éco
+  (choix mémorisé `maestro-q`) ; un niveau imposé n'est JAMAIS modifié par le gouverneur (`maestro/addon.js`), qui en Auto
+  attend 2 mesures lentes de suite et ne descend pas sous 85 % de la définition de l'écran sur ordinateur.
+- Lumière automatique (`maestro/lights.js`, touche L) : style « Concert » par défaut (réaliste, piloté par la musique
+  entendue : `S.loud`, `S.bright`, `S.onset` calculés dans `readBands`), style « Spectacle » (ancien jeu de gobos).
 - Rendu (`maestro/perf.js`, une seconde après le placement de l'orchestre) : découpage spatial des grands groupes
   d'instances (fauteuils : 5 M des 6,8 M de triangles) en blocs 12×10×12 m pour l'élimination hors champ ; fusion du
   décor fixe par matériau et zone de 16 m (garde-fou : défusion si une pièce bouge ou si un parent est masqué) ;

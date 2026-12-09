@@ -261,8 +261,20 @@ export function readBands() {
     S.bands[k] = lerp(S.bands[k], clamp(v / (readBands.max[k] + 1e-4), 0, 1), .25);
   }
   if (A.isStems && S.section !== 'tutti') SECTIONS.forEach(s => { if (s !== S.section) S.bands[s] *= .5; });
+  // caractère de la musique ENTENDUE (pour la lumière) : volume relatif au passage le plus fort récent,
+  // attaques (montée brusque du volume), brillance (centre de gravité du spectre, 250 Hz → 3,5 kHz)
+  const top = Math.min(A.data.length, Math.ceil(8000 / hz)); let tot = 0, ws = 0;
+  for (let i = 2; i < top; i++) { tot += A.data[i]; ws += A.data[i] * i; }
+  const loud = tot / ((top - 2) * 255);
+  readBands.lmax = Math.max(loud, readBands.lmax * .9993);
+  const ln = clamp(loud / (readBands.lmax + 1e-4), 0, 1), flux = Math.max(0, ln - (S.loud ?? ln));
+  S.loud = lerp(S.loud ?? ln, ln, .2);
+  S.onset = Math.max((S.onset || 0) * .85, clamp(flux * 6, 0, 1));
+  const cHz = tot ? ws / tot * hz : 500;
+  S.bright = lerp(S.bright ?? .5, clamp(Math.log2(cHz / 250) / Math.log2(3500 / 250), 0, 1), .05);
 }
 readBands.max = { violons: .2, bois: .2, cuivres: .2, violoncelles: .2 };
+readBands.lmax = .15;
 
 export function tuneUp() {
   const c = A.ctx, t = c.currentTime;

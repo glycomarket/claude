@@ -1,21 +1,107 @@
 /* =====================================================================
    MISE EN LUMIÈRE AUTOMATIQUE — quand personne n'est à la régie
    (rôle « Diriger » seul, « Écouter », ou chef sans ingénieur lumière connecté)
-   La console DMX de la maquette (état `r`) est pilotée par la musique :
-   - « looks » (palette + gobos) choisis par la nuance, changés sur un premier
-     temps, avec hystérésis (jamais de clignotement de palette) ;
-   - respiration continue : intensité, faisceaux et brume suivent la nuance,
-     pulsation des projecteurs sur les temps dans les forte ;
-   - flash sur l'arrivée d'un fortissimo, noir sec sur la coupure, lumière qui
-     retombe pendant le point d'orgue, plein feu + salle rallumée au salut final.
+   Deux styles (touche L) :
+   ● CONCERT (par défaut) — comme une vraie salle philharmonique, et calé sur la musique ENTENDUE :
+     - avant le concert : salle allumée, plateau chaud ; à la levée du chef, la salle s'éteint en ~4 s ;
+     - pendant la musique : lumière blanche/ambrée qui RESPIRE avec le volume réel de l'enregistrement
+       (et votre nuance, puisque c'est ce que l'on entend), petite montée sur les grandes attaques,
+       faisceaux plus présents dans les tutti, texture douce sur le buffet d'orgue ;
+     - couleur choisie par le caractère de la musique (volume + brillance du spectre) : Nuit Bleue dans
+       les pianissimo sombres, Ambre dans les passages chantants, Blanc dans les tutti brillants —
+       changée seulement sur un premier temps, après 8 mesures, en fondu lent ;
+     - poursuites : sur le pupitre qui domine la musique (analyse par bandes) ou sur votre solo ;
+     - pas de stroboscope, pas de noir sur la coupure ; au salut final, la salle se rallume.
+   ● SPECTACLE — l'ancien jeu de lumières (gobos animés, pulsation, flash) choisi par votre nuance.
    Dès qu'un ingénieur lumière est connecté, il reprend la main.
    ===================================================================== */
-import { S, clamp, nowS, on } from '../js/core.js';
+import { S, clamp, nowS, on, toast } from '../js/core.js';
 import { NET } from '../js/network.js';
+import { L } from '../js/i18n.js';
 
 const EP = () => window.__ep;
-export const LIGHT = { auto: true, look: null };
-// palette de la maquette + gobos (motif, zones, niveau, vitesse, mouvement)
+export const LIGHT = { auto: true, look: null, style: 'concert' };
+try { const st = localStorage.getItem('maestro-light'); if (st === 'spectacle') LIGHT.style = st; } catch (_) { }
+export function toggleLightStyle() {
+  LIGHT.style = LIGHT.style === 'concert' ? 'spectacle' : 'concert'; LIGHT.look = null; C.pal = null;
+  try { localStorage.setItem('maestro-light', LIGHT.style); } catch (_) { }
+  toast(LIGHT.style === 'concert' ? L('Lumière « Concert » : réaliste, suit la musique (L pour changer).', 'Lighting “Concert”: realistic, follows the music (L to change).') : L('Lumière « Spectacle » : gobos et effets (L pour changer).', 'Lighting “Show”: gobos and effects (L to change).'), 3200, 2);
+}
+export const lightsActive = () => LIGHT.auto && !(S.role === 'regie') && !(S.role === 'chef' && NET.conn);
+
+// appelé à chaque image par la boucle Maestro ; bar = indice de mesure courant (entier), spot = pupitres → poursuites
+export function lightsStep(bar, spot) {
+  const ep = EP(); if (!ep || !ep.S || !ep.S.gobo || !lightsActive()) return;
+  if (LIGHT.style === 'concert') concertStep(ep, bar, spot); else showStep(ep, bar, spot);
+}
+
+/* ------------------------------------------------------------------ style CONCERT */
+const C = { loud: .5, bright: .5, acc: 0, lastAcc: 0, pal: null, palSince: 0, palBar: -99, want: null, wantT: 0, lastBar: -1e9, lastT: 0, endT: 0, sec: {} };
+function concertStep(ep, bar, spot) {
+  const r = ep.S, now = nowS(), dt = Math.min(.25, now - C.lastT || .016); C.lastT = now;
+  const playing = S.phase === 'playing', fermata = S.phase === 'fermata', finished = S.phase === 'finished';
+  const idle = !S.started || S.phase === 'idle';
+  const prepping = S.prepT && now - S.prepT < 6 && !playing;
+  r.blackout = false; r.strobe = false; r.pulse = false; r.fade = 3500;            // fondus lents, aucun effet de discothèque
+  // ---- ce que l'on entend : volume relatif, brillance, attaques ----
+  const loudNow = S.loud ?? clamp((S.db + 18) / 21, 0, 1), brightNow = S.bright ?? .5;
+  if (playing || fermata) {
+    C.loud += (loudNow - C.loud) * clamp(dt / 1.1, 0, 1);          // ≈ 1 s : la lumière respire avec les phrases, pas avec chaque note
+    C.bright += (brightNow - C.bright) * clamp(dt / 3, 0, 1);
+    if ((S.onset || 0) > .55 && C.loud > .55 && now - C.lastAcc > .45) { C.acc = 1; C.lastAcc = now; }
+  }
+  C.acc *= Math.exp(-dt * 2.4);
+  // ---- couleur : selon le caractère de la musique, sur un premier temps, au plus toutes les 8 mesures ----
+  const newBar = bar !== C.lastBar; if (newBar) C.lastBar = bar;
+  let want = C.pal || 'ambre';
+  if (finished) want = 'blanc';
+  else if (idle) want = 'ambre';
+  else if (playing) want = C.loud < .26 && C.bright < .5 ? 'nuit' : C.loud > .68 && C.bright > .42 ? 'blanc' : 'ambre';
+  if (want !== C.want) { C.want = want; C.wantT = now; }
+  const stable = now - C.wantT > 2.5, longEnough = bar - C.palBar >= 8 || !C.pal || finished || idle;
+  if (C.want !== C.pal && stable && longEnough && (newBar || !playing)) {
+    C.pal = C.want; C.palBar = bar;
+    try { ep.setPalette(C.pal, false); } catch (_) { r.palette = C.pal; }
+  }
+  // gobos : seulement une texture douce et fixe sur le buffet d'orgue (« breakup » de théâtre)
+  Object.assign(r.gobo, { floor: false, room: false, back: true, mode: 'fixe', pat: 1 });
+  // ---- niveaux cibles ----
+  let tm, tb, th, thz, tw, tg, kh = 1.2;
+  if (finished) {                                                    // accord final tenu, puis la salle se rallume pour les applaudissements
+    if (!C.endT) C.endT = now;
+    const k = clamp((now - C.endT - 2.5) / 4, 0, 1);
+    tm = .9; tb = .2; th = .08 + .55 * k; thz = .25; tw = .7; tg = .15; kh = .6;
+  } else if (playing || fermata || S.phase === 'paused') {
+    C.endT = 0;
+    const L0 = C.loud, A0 = C.acc;
+    tm = .68 + .27 * L0 + .07 * A0;                                  // le plateau respire avec la musique
+    tb = .12 + .3 * L0 + .08 * A0 + (fermata ? .06 : 0);             // faisceaux visibles dans la brume aux tutti
+    thz = .22 + .2 * L0; tw = .5 + .22 * L0; tg = .1 + .22 * L0; th = .03;
+    if (S.phase === 'paused') { tm = .78; tb = .12; }                 // coupure : la lumière reste, le son s'arrête
+  } else if (prepping || (S.started && idle)) {                     // le chef est en place : la salle s'éteint doucement
+    tm = .86; tb = .16; th = prepping ? .03 : .18; thz = .22; tw = .55; tg = .12; kh = .45;
+  } else {                                                           // avant le concert : salle allumée, plateau chaud
+    tm = .72; tb = .1; th = .55; thz = .18; tw = .6; tg = .1;
+  }
+  let moved = 0;
+  const ease = (o, key, v, kk) => { const d = (v - o[key]) * clamp(dt * kk, 0, 1); o[key] += d; moved += Math.abs(d); };
+  ease(r, 'master', tm, 1.4); ease(r, 'beam', tb, 1.2); ease(r, 'house', th, kh); ease(r, 'haze', thz, .5); ease(r, 'width', tw, .8);
+  ease(r.gobo, 'lvl', tg, .8); r.gobo.speed += (.05 - r.gobo.speed) * .1;
+  // ---- poursuites : le pupitre qui domine la musique (ou votre solo), le chef toujours éclairé ----
+  if (r.sec) {
+    const sel = S.section !== 'tutti' && spot ? spot[S.section] : null, B = S.bands || {};
+    const share = { cordes: Math.max(B.violons ?? .5, B.violoncelles ?? .5), bois: B.bois ?? .5, cuivres: B.cuivres ?? .5, timbales: (B.violoncelles ?? .5) * .7 };
+    if (spot && spot.violons === 'cuivres') share.cuivres = Math.max(B.violons ?? .5, B.bois ?? .5, B.cuivres ?? .5);   // brass band : un seul pupitre de cuivres
+    for (const id of Object.keys(r.sec)) {
+      const s = r.sec[id]; s.on = true;
+      const target = id === 'chef' ? .6 : sel ? (id === sel ? 1 : .2) : !(playing || fermata) ? .4 : .32 + .55 * clamp(share[id] ?? .5, 0, 1) * (.6 + .4 * C.loud);
+      ease(s, 'lvl', target, 1.6);
+    }
+  }
+  if (moved > 2e-4 && window.__render) window.__render();
+}
+
+/* ------------------------------------------------------------------ style SPECTACLE (ancien jeu de lumières) */
 const LOOKS = {
   etoiles: { pal: 'nuit', gobo: { pat: 0, floor: true, back: true, room: true, lvl: .85, speed: .15, mode: 'rotation' }, width: .75 },
   ocean: { pal: 'cyan', gobo: { pat: 3, floor: true, back: true, room: false, lvl: .6, speed: .2, mode: 'ballet' }, width: .7 },
@@ -26,42 +112,33 @@ const LOOKS = {
   feu: { pal: 'feu', gobo: { pat: 5, floor: true, back: true, room: true, lvl: .85, speed: .6, mode: 'rotation' }, width: .55 },
   tutti: { pal: 'blanc', gobo: { pat: 4, floor: true, back: true, room: true, lvl: .35, speed: .3, mode: 'fixe' }, width: .9 }
 };
-// du pianissimo au fortissimo : deux variantes par niveau, alternées toutes les 16 mesures
 const LEVELS = [['etoiles', 'ocean'], ['ocean', 'foret'], ['ouverture', 'cathedrale'], ['galaxie', 'feu'], ['tutti', 'feu']];
 const levelOf = db => db < -12.5 ? 0 : db < -7.5 ? 1 : db < -2.5 ? 2 : db < 1 ? 3 : 4;
-
-export const lightsActive = () => LIGHT.auto && !(S.role === 'regie') && !(S.role === 'chef' && NET.conn);
-
 let level = -1, want = -1, wantSince = 0, lastLook = 0, barsAtLevel = 0, lastBar = -1e9, cutUntil = 0, finaleT = 0, lastT = 0, ffFlashBar = -99;
-function applyLook(name) {
-  const ep = EP(), r = ep.S, L = LOOKS[name]; if (!L || LIGHT.look === name) return;
+function applyLook(ep, name) {
+  const r = ep.S, Lk = LOOKS[name]; if (!Lk || LIGHT.look === name) return;
   LIGHT.look = name;
-  try { ep.setPalette(L.pal, false); } catch (_) { r.palette = L.pal; }
-  Object.assign(r.gobo, { floor: L.gobo.floor, back: L.gobo.back, room: L.gobo.room, mode: L.gobo.mode });
-  r.gobo.pat = L.gobo.pat; LIGHT.gobo = L.gobo; LIGHT.width = L.width;
+  try { ep.setPalette(Lk.pal, false); } catch (_) { r.palette = Lk.pal; }
+  Object.assign(r.gobo, { floor: Lk.gobo.floor, back: Lk.gobo.back, room: Lk.gobo.room, mode: Lk.gobo.mode });
+  r.gobo.pat = Lk.gobo.pat; LIGHT.gobo = Lk.gobo; LIGHT.width = Lk.width;
 }
-
-// appelé à chaque image par la boucle Maestro ; bar = indice de mesure courant (entier)
-export function lightsStep(bar) {
-  const ep = EP(); if (!ep || !ep.S || !ep.S.gobo || !lightsActive()) return;
+function showStep(ep, bar, spot) {
   const r = ep.S, now = nowS(), dt = Math.min(.1, now - lastT || .016); lastT = now;
   const playing = S.phase === 'playing', fermata = S.phase === 'fermata', idle = S.phase === 'idle' || !S.started;
   const dyn = clamp((S.db + 18) / 21, 0, 1);
-  r.blackout = false; r.strobe = false;
-  // ---- choix du look : sur un premier temps, après 1,2 s de nuance stable ----
+  r.blackout = false; r.strobe = false; r.fade = 1000;
   const lv = levelOf(S.db);
   if (lv !== want) { want = lv; wantSince = now; }
   const newBar = bar !== lastBar; if (newBar) { lastBar = bar; barsAtLevel++; }
-  if (S.phase === 'finished') { if (LIGHT.look !== 'tutti') { applyLook('tutti'); try { ep.doFlash(false); } catch (_) { } finaleT = now; } }
-  else if (idle) { if (!LIGHT.look) applyLook('ouverture'); }
+  if (S.phase === 'finished') { if (LIGHT.look !== 'tutti') { applyLook(ep, 'tutti'); try { ep.doFlash(false); } catch (_) { } finaleT = now; } }
+  else if (idle) { if (!LIGHT.look) applyLook(ep, 'ouverture'); }
   else if (newBar && (playing || fermata)) {
     if (want !== level && now - wantSince > 1.2 && now - lastLook > 3) {
       const up = want > level; level = want; barsAtLevel = 0; lastLook = now;
-      applyLook(LEVELS[level][0]);
+      applyLook(ep, LEVELS[level][0]);
       if (up && level === 4 && bar - ffFlashBar > 8) { ffFlashBar = bar; try { ep.doFlash(false); } catch (_) { } }
-    } else if (level >= 0 && barsAtLevel >= 16) { barsAtLevel = 0; lastLook = now; applyLook(LEVELS[level][LEVELS[level].indexOf(LIGHT.look) === 0 ? 1 : 0]); }
+    } else if (level >= 0 && barsAtLevel >= 16) { barsAtLevel = 0; lastLook = now; applyLook(ep, LEVELS[level][LEVELS[level].indexOf(LIGHT.look) === 0 ? 1 : 0]); }
   }
-  // ---- respiration continue ----
   let tm, tb, th, thz, tg;
   if (S.phase === 'finished') { const k = clamp((now - finaleT - 2.5) / 4, 0, 1); tm = 1; tb = .7; th = .1 + .5 * k; thz = .5; tg = .3; }
   else if (idle) { tm = .8; tb = .35; th = .5; thz = .3; tg = .35; }
@@ -72,9 +149,12 @@ export function lightsStep(bar) {
   ease('master', tm); ease('beam', tb); ease('house', th); ease('haze', thz); ease('width', LIGHT.width ?? .5);
   const gl = (tg - r.gobo.lvl) * k; r.gobo.lvl += gl; moved += Math.abs(gl);
   r.gobo.speed += ((LIGHT.gobo ? LIGHT.gobo.speed : .2) * (.6 + .8 * dyn) - r.gobo.speed) * k;
-  const pulse = playing && dyn > .55;             // les projecteurs « respirent » sur chaque temps dans les forte
+  const pulse = playing && dyn > .55;
   if (pulse !== r.pulse) { r.pulse = pulse; moved = 1; }
-  // ne redemande une image que si la lumière a réellement changé (pas de rendu inutile à l'arrêt)
+  if (r.sec) {                                                       // poursuite sur le pupitre choisi
+    const sel = S.section !== 'tutti' && spot ? spot[S.section] : null;
+    for (const id of Object.keys(r.sec)) { const s = r.sec[id]; s.on = true; const w = id === 'chef' ? .55 + .25 * (S.flash || 0) : !sel ? (id === 'timbales' ? .45 : .55 + .3 * dyn) : id === sel ? 1 : .12; s.lvl += (w - s.lvl) * .08; }
+  }
   if (moved > 2e-4 && window.__render) window.__render();
 }
 on('cutoff', () => { cutUntil = nowS() + .9; });

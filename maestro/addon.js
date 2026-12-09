@@ -19,7 +19,7 @@ import { MOBILE } from '../js/device.js';
 import { PIECES, asset } from '../js/pieces.js';
 import { heardClock } from '../js/audio.js';
 import { A, initAudio, loadMix, loadStems, startPlaying, aPause, ictus, tempoStep, beatIndex, currentBPM, resetMusic, resetScore, applySection, buildScore, musicPhase, meter, barLen, readBands, setBeatMode, beatModeDefault } from '../js/audio.js';
-import { lightsStep, lightsActive, LIGHT } from './lights.js';
+import { lightsStep, lightsActive, LIGHT, toggleLightStyle } from './lights.js';
 import { startCamera, stopCamera, preloadTracking, onPreload, TRACK, onCameraSection, onCameraCutoff, drawCameraHUD, processResults } from '../js/tracking.js';
 import { cutoff } from '../js/audio.js';
 import { NET, hostRoom, joinRoom, send, onNet, keepAwake, compressPhoto } from '../js/network.js';
@@ -58,7 +58,7 @@ function begin(kind, opts = {}) {
   // avec la caméra, la détection partage le GPU : départ en « Fluide » (le gouverneur descend en « Éco » si besoin)
   // qualité de départ selon la carte graphique RÉELLE : dédiée → Haute (Fluide avec caméra), intégrée → Fluide,
   // rendu logiciel → Éco (le gouverneur affine ensuite)
-  if (DISPLAY !== 'console' && !URLQ.get('q') && !S.started && !MOBILE) { const k = (window.__gpu || {}).kind; try { window.__q && window.__q(k === 'logiciel' ? 'eco' : k === 'integree' || kind === 'cam' ? 'fluide' : 'haute'); } catch (_) { } }
+  if (DISPLAY !== 'console' && !URLQ.get('q') && !S.started && !MOBILE && !QMAN.manual) { const k = (window.__gpu || {}).kind; try { window.__q && window.__q(k === 'logiciel' ? 'eco' : k === 'integree' || kind === 'cam' ? 'fluide' : 'haute'); } catch (_) { } }
   // téléphone / tablette : plein écran et paysage (là où le navigateur le permet)
   if (MOBILE && !S.started) { try { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen({ navigationUI: 'hide' }); p && p.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { })).catch(() => { }); } catch (_) { } }
   S.started = true; if (S.phase !== 'playing') { S.lastIctus = nowS(); S.ignoreGap = true; } S.auto = kind === 'auto'; S.remote = S.role === 'regie';
@@ -173,25 +173,51 @@ function driveHall(ms) {
   // le mini-jeu de « cues » de la maquette (« Chef — Cutoff ! ») est réservé à la régie lumière
   if (S.role !== 'regie') { ep.beat.nextCueBeat = 1e12; if (ep.beat.cue) ep.beat.cue = null; }
   // seul (aucun ingénieur lumière) : mise en lumière automatique + poursuite sur le pupitre choisi
-  if (lightsActive()) lightsStep(Math.floor(B / meter()));
-  if (lightsActive() && ep.S && ep.S.sec) {
-    const sel = S.section !== 'tutti' ? SPOT[S.section] : null;
-    const dyn = clamp((S.db + 18) / 21, 0, 1);
-    for (const id of Object.keys(ep.S.sec)) { const s = ep.S.sec[id]; s.on = true; const want = id === 'chef' ? .55 + .25 * (S.flash || 0) : !sel ? (id === 'timbales' ? .45 : .55 + .3 * dyn) : id === sel ? 1 : .12; s.lvl += (want - s.lvl) * .08; }
-  }
+  if (lightsActive()) lightsStep(Math.floor(B / meter()), SPOT);   // lumière (style Concert ou Spectacle) + poursuites
 }
 
 /* ---------- gouverneur de fluidité : descend d'un cran si l'image passe sous ~42 i/s ---------- */
 const GOV = { acc: 0, n: 0, t: 0, down: 0, worst: 0 };
 const QL = ['ultra', 'haute', 'fluide', 'eco'];
 const curQ = () => Math.max(0, QL.indexOf(window.__qLevel || 'haute'));
-window.__qLabel = (lv, label) => L(label, { ultra: 'Ultra 4K', haute: 'High', fluide: 'Smooth', eco: 'Eco' }[lv] || label);
+window.__qLabel = (lv, label) => (QMAN.manual ? '' : 'Auto · ') + L(label, { ultra: 'Ultra', haute: 'High', fluide: 'Smooth', eco: 'Eco' }[lv] || label);
+/* ---------- qualité choisie par le joueur : Auto (réglage automatique) ou niveau imposé ----------
+   Avant, le bouton « Qualité » changeait bien le niveau… et le gouverneur le redescendait 3 s plus tard :
+   « la 4K / la HD ne marchent pas ». Désormais un choix manuel est respecté et mémorisé ; « Auto » laisse
+   le gouverneur régler (sans jamais passer sous la définition de l'écran sur ordinateur). */
+const QMAN = { manual: false, warned: false };
+try { const q = localStorage.getItem('maestro-q'); if (QL.includes(q) && !MOBILE) QMAN.manual = q; } catch (_) { }
+function setQualityMode(m) {
+  QMAN.manual = m === 'auto' ? false : m; QMAN.warned = false; GOV.acc = GOV.n = GOV.t = 0; GOV.slow = 0;
+  try { localStorage.setItem('maestro-q', m); } catch (_) { }
+  if (m === 'auto') { window.__fcap = 0; window.__ecoScale = 1; window.__q(startQuality()); } else { window.__fcap = 0; if (m === 'eco') window.__ecoScale = 1; window.__q(m); }
+  toast(m === 'auto' ? L('Qualité automatique : la meilleure image que votre PC tient fluide.', 'Automatic quality: the best picture your PC can keep smooth.')
+    : L(`Qualité imposée : ${({ ultra: 'Ultra', haute: 'Haute', fluide: 'Fluide', eco: 'Éco' })[m]} (rendu ${(document.getElementById('res') || {}).textContent || ''}).`, `Quality locked: ${({ ultra: 'Ultra', haute: 'High', fluide: 'Smooth', eco: 'Eco' })[m]}.`), 3500, 2);
+}
+const startQuality = () => MOBILE || GPU.kind === 'logiciel' ? 'eco' : GPU.kind === 'integree' ? 'fluide' : 'haute';
+{   // bouton « Qualité » de la maquette : Auto → Ultra → Haute → Fluide → Éco
+  const qb = document.getElementById('qbtn');
+  if (qb) qb.addEventListener('click', e => {
+    e.stopImmediatePropagation(); e.preventDefault();
+    const order = ['auto', 'ultra', 'haute', 'fluide', 'eco'], cur = QMAN.manual || 'auto';
+    setQualityMode(order[(order.indexOf(cur) + 1) % order.length]);
+  }, true);
+}
 function governor(dt) {
   if (DISPLAY === 'console' || !window.__q || URLQ.get('q') || document.hidden) { GOV.acc = GOV.n = GOV.t = 0; return; }
   GOV.acc += dt; GOV.n++; GOV.t += dt;
   if (GOV.t < 1.5) return;
   const avg = GOV.acc / GOV.n; GOV.acc = GOV.n = GOV.t = 0;
-  const lvl = curQ(), budget = MOBILE ? .024 : S.mode === 'camera' ? .019 : .022, t = performance.now();     // ≈ 52 / 45 images par seconde
+  // qualité imposée par le joueur : on n'y touche pas (un conseil si l'image devient vraiment saccadée)
+  if (QMAN.manual) {
+    GOV.slow = avg > .036 ? (GOV.slow || 0) + 1 : 0;
+    if (GOV.slow >= 4 && !QMAN.warned) { QMAN.warned = true; toast(L('Image saccadée (moins de 28 images/s) avec cette qualité : bouton « Qualité » → Auto ou un niveau plus bas.', 'Choppy picture (under 28 fps) at this quality: “Quality” button → Auto or a lower level.'), 6000, 2); }
+    return;
+  }
+  const lvl = curQ(), budget = MOBILE ? .024 : S.mode === 'camera' ? .021 : .025, t = performance.now();     // ≈ 42 / 48 / 40 images par seconde
+  // un seul passage lent ne suffit pas (chargement, rotation de caméra…) : il faut 2 mesures de suite
+  GOV.slow = avg > budget ? (GOV.slow || 0) + 1 : 0;
+  if (GOV.slow > 0 && GOV.slow < 2) return;
   // « Éco » à définition dynamique : la définition remonte par paliers tant que l'image reste fluide
   // (jamais au-dessus du palier qui a déjà ramé), et redescend si elle ralentit → le plus net possible
   if (lvl === 3) {
@@ -202,7 +228,7 @@ function governor(dt) {
       return;
     }
     if (window.__fcap) return;                 // déjà plafonné à 30 i/s : rien de plus à régler
-    const lo = MOBILE ? .3 : .62;
+    const lo = MOBILE ? .3 : .85;   // sur ordinateur, jamais sous 85 % de la définition de l'écran
     if (avg > budget && sc > lo && t - GOV.down > 3000) { GOV.cap = sc; window.__ecoScale = +Math.max(lo, sc - (MOBILE ? .08 : .1)).toFixed(3); GOV.down = t; window.__q('eco'); }
     else if (MOBILE && avg < .0175 && sc < Math.min(1, (GOV.cap || 9) - .05) && t - GOV.down > 6000) { window.__ecoScale = +Math.min(1, sc + .06).toFixed(3); GOV.down = t; window.__q('eco'); }
     // dernier recours : 30 images par seconde RÉGULIÈRES (bien plus fluide à l'œil que 35-45 irrégulières)
@@ -305,7 +331,7 @@ if (MOBILE) {
   window.__ecoMax = Math.min(3, devicePixelRatio || 1); window.__ecoScale = Math.min(1, 1.25 / window.__ecoMax);
   applyPrio();
 }
-if (DISPLAY !== 'console') { const fq = URLQ.get('q'); try { window.__q && window.__q(QL.includes(fq) ? fq : MOBILE || GPU.kind === 'logiciel' ? 'eco' : GPU.kind === 'integree' ? 'fluide' : 'haute'); } catch (_) { } }
+if (DISPLAY !== 'console') { const fq = URLQ.get('q'); try { window.__q && window.__q(QL.includes(fq) ? fq : QMAN.manual || startQuality()); } catch (_) { } }
 if (URLQ.get('room') && S.role !== 'solo') (URLQ.get('host') === '1' ? hostRoom : joinRoom)(S.role, URLQ.get('room')).catch(() => { });
 addEventListener('keydown', e => {
   // menu-scénario ouvert : ses touches (Entrée, Échap, ← →) d'abord, rien n'atteint la salle ni la console derrière
@@ -314,6 +340,7 @@ addEventListener('keydown', e => {
   if ((e.key === 'j' || e.key === 'J') && S.started && S.role !== 'regie') { if (!e.repeat) ictus(nowS()); e.stopPropagation(); }
   if ((e.key === 't' || e.key === 'T') && S.role !== 'regie' && !e.repeat) { toggleBeatMode(); e.stopPropagation(); }
   if ((e.key === 'i' || e.key === 'I') && !e.repeat) { document.body.classList.toggle('m-hudfull'); }
+  if ((e.key === 'l' || e.key === 'L') && S.role !== 'regie' && DISPLAY !== 'console' && !e.repeat) toggleLightStyle();   // Concert ↔ Spectacle
   if (e.key === 'Escape' && !document.getElementById('mScn')) { if (EMBED || SCN) ui.toggleStart(); else $('mModal').hidden = !$('mModal').hidden; }
   // chef / seul : les raccourcis de la console lumière (chiffres, espace = flash, B = noir, S = stroboscope…)
   // n'agissent pas — ils appartiennent à l'ingénieur lumière
