@@ -25,6 +25,12 @@
   Acte I loge (rôle) → II bureau du chef (couvertures de partitions cliquables) → III miroir (battue, direction,
   niveau, salle) → IV porte des coulisses → la salle. `?menu=classic` rend l'ancienne carte ; affiches
   `maestro/affiche-*.jpg` (images fournies par l'utilisateur).
+- Décor de la loge (`maestro/loge.js`, d'après l'image de référence de l'utilisateur) : damas floqué, point de Hongrie,
+  tapis persan, lambris, appliques, coiffeuse à ampoules (Reflector), piano droit, chesterfield, portemanteau… ; géométries
+  fusionnées par matériau, textures peintes sur canvas (couleur + normal + métal/rugosité pour les couvertures gaufrées),
+  2 ombres recalculées seulement quand un objet bouge. Les partitions sont des livres reliés qui s'ouvrent au choix.
+  Clavier du menu : Entrée / Échap / ← → (routées par `window.__scnKey` depuis `addon.js`).
+- Pupitres de l'orchestre (`maestro/sheets.js`) : double page gravée sur la feuille instanciée de la maquette.
 - Musiciens : 5 variantes d'apparence (`maestro/variants.inline.js`, recoloration de l'atlas : cheveux / peau),
   injectées dans `<head>` et appelées par le patch `if(!T.length)return;` ; instruments détaillés par patches
   (chevilles, mentonnière, bouton, chevalet vernis, pavillons plus ronds, pistons de trompette).

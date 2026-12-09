@@ -12,6 +12,7 @@
    ===================================================================== */
 import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, nowS, toast, on, emit, URLQ } from '../js/core.js';
 import { installRehearsal } from './rehearsal.js';
+import { dressSheets } from './sheets.js';
 import { startScenario } from './scenario.js';
 import { L, LANG } from '../js/i18n.js';
 import { MOBILE } from '../js/device.js';
@@ -134,6 +135,7 @@ function frame(ms) {
   if (window.__musReady && window.__three && !frame.perfT) frame.perfT = now;
   if (frame.perfT && !frame.perfDone && now - frame.perfT > 1) {
     frame.perfDone = true;
+    try { dressSheets(window.__three.scene, window.__three.renderer); } catch (_) { }
     if (URLQ.get('nochunk') !== '1') { const T3 = window.__three; chunkInstances(T3.scene); if (URLQ.get('nomerge') !== '1') mergeStatic(T3.scene); precompile(T3.renderer, T3.scene, T3.camera).then(() => window.__render && window.__render()); window.__perf = PERF; }
   }
   window.__pause3d = modal && frame.readyT && now - frame.readyT > 1.5;
@@ -299,6 +301,8 @@ if (MOBILE) {
 if (DISPLAY !== 'console') { const fq = URLQ.get('q'); try { window.__q && window.__q(QL.includes(fq) ? fq : MOBILE || GPU.kind === 'logiciel' ? 'eco' : GPU.kind === 'integree' ? 'fluide' : 'haute'); } catch (_) { } }
 if (URLQ.get('room') && S.role !== 'solo') (URLQ.get('host') === '1' ? hostRoom : joinRoom)(S.role, URLQ.get('room')).catch(() => { });
 addEventListener('keydown', e => {
+  // menu-scénario ouvert : ses touches (Entrée, Échap, ← →) d'abord, rien n'atteint la salle ni la console derrière
+  if (document.getElementById('mScn')) { if (!e.ctrlKey && !e.metaKey && window.__scnKey) window.__scnKey(e); e.stopImmediatePropagation(); return; }
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
   if ((e.key === 'j' || e.key === 'J') && S.started && S.role !== 'regie') { if (!e.repeat) ictus(nowS()); e.stopPropagation(); }
   if ((e.key === 't' || e.key === 'T') && S.role !== 'regie' && !e.repeat) { toggleBeatMode(); e.stopPropagation(); }

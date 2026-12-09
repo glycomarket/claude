@@ -11,7 +11,7 @@
    ===================================================================== */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { buildLoge, DX } from './loge.js';
 import { S, PIECE } from '../js/core.js';
 import { L, LANG, setLang } from '../js/i18n.js';
 import { meter } from '../js/audio.js';
@@ -52,173 +52,17 @@ const CSS = `
 body:has(#mScn) #mToast{bottom:auto!important;top:max(70px,env(safe-area-inset-top))!important}
 @media (max-width:760px){#mScn .cards{grid-template-columns:1fr 1fr}#mScn .grid2{grid-template-columns:1fr}#mScn .panel{padding:12px 12px 10px}#mScn h2{margin-bottom:8px}#mScn .card{min-height:0}#mScn .card small{display:none}}
 @media (max-height:520px){#mScn .card small,#mScn .seg button small{display:none}#mScn .panel{padding:10px 14px}#mScn h2{font-size:22px;margin:2px 0 6px}#mScn .grid2{grid-template-columns:1fr 1fr 1fr}}
+@media (max-height:520px) and (min-aspect-ratio:13/10){#mScn .panel{left:auto;right:max(10px,env(safe-area-inset-right));transform:none;top:62px;bottom:max(8px,env(safe-area-inset-bottom));width:min(430px,50vw);overflow-y:auto;display:flex;flex-direction:column}#mScn .panel.hide{transform:translateX(14px)}#mScn .panel .row:last-child{margin-top:auto;padding:10px 0 2px;position:sticky;bottom:-10px;background:linear-gradient(180deg,rgba(12,9,10,0),rgba(12,9,10,.95) 30%)}#mScn .cards{grid-template-columns:1fr 1fr}#mScn .grid2{grid-template-columns:1fr}#mScn .card{min-height:0;padding:9px 10px}#mScn .cta{min-height:44px;padding:0 20px}}
+@media (max-width:560px){#mScn .tag{padding:5px 8px}#mScn .tag b{font-size:14px}#mScn .tag small{display:none}}
 `;
-
-/* ---------- textures peintes (canvas) ---------- */
-function cv(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
-const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
-const parquet = () => cv(512, 512, (g, w, h) => {
-  g.fillStyle = '#5b3a22'; g.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 32) for (let x = -64; x < w; x += 128) {
-    const o = (y / 32) % 2 ? 64 : 0, tone = 70 + rnd() * 40;
-    g.fillStyle = `rgb(${tone + 40},${tone * .62 + 10},${tone * .36})`; g.fillRect(x + o, y, 126, 30);
-    g.strokeStyle = 'rgba(30,15,5,.35)'; for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(x + o, y + 3 + k * 5 + rnd() * 2); g.bezierCurveTo(x + o + 40, y + rnd() * 30, x + o + 80, y + rnd() * 30, x + o + 126, y + 3 + k * 5); g.stroke(); }
-  }
-});
-const wallpaper = () => cv(256, 256, (g, w, h) => {
-  g.fillStyle = '#3e1016'; g.fillRect(0, 0, w, h);
-  g.fillStyle = 'rgba(200,120,90,.09)';
-  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { const cx = x * 128 + (y % 2) * 64 + 32, cy = y * 128 + 64; g.beginPath(); g.ellipse(cx, cy, 22, 40, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(cx, cy - 46, 8, 12, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(cx, cy + 46, 8, 12, 0, 0, 7); g.fill(); }
-  g.fillStyle = 'rgba(0,0,0,.12)'; for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 2, h);
-});
-const woodPanel = () => cv(256, 512, (g, w, h) => {
-  g.fillStyle = '#3a2214'; g.fillRect(0, 0, w, h);
-  for (let x = 0; x < w; x += 3) { g.strokeStyle = `rgba(${90 + rnd() * 40},${50 + rnd() * 20},${20 + rnd() * 10},.35)`; g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + rnd() * 8 - 4, h * .3, x + rnd() * 8 - 4, h * .7, x, h); g.stroke(); }
-  g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 4; g.strokeRect(10, 10, w - 20, h - 20);
-});
-function scoreCover(p, i) {
-  const pal = i === 0 ? ['#1f2a44', '#e9c77b'] : ['#3a1418', '#e9c77b'];
-  return cv(512, 680, (g, w, h) => {
-    const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, pal[0]); gr.addColorStop(1, '#0d0a10'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    for (let k = 0; k < 1800; k++) { g.fillStyle = `rgba(255,255,255,${rnd() * .03})`; g.fillRect(rnd() * w, rnd() * h, 2, 2); }   // grain du toilé
-    g.strokeStyle = pal[1]; g.lineWidth = 4; g.strokeRect(28, 28, w - 56, h - 56); g.lineWidth = 1.5; g.strokeRect(40, 40, w - 80, h - 80);
-    g.fillStyle = pal[1]; g.textAlign = 'center';
-    g.font = '600 18px Inter, sans-serif'; g.fillText((p.composer || '').toUpperCase().slice(0, 34), w / 2, 120);
-    g.font = 'italic 500 50px "Cormorant Garamond", Georgia, serif';
-    const words = p.title.split(' '); let line = '', y = 250; const lines = [];
-    for (const wd of words) { if (g.measureText(line + wd).width > w - 120) { lines.push(line.trim()); line = ''; } line += wd + ' '; } lines.push(line.trim());
-    lines.slice(0, 4).forEach((l, k) => g.fillText(l, w / 2, y + k * 58));
-    g.font = '500 16px Inter, sans-serif'; g.fillText(L('PARTITION D’ORCHESTRE', 'FULL SCORE'), w / 2, h - 110);
-    g.beginPath(); g.arc(w / 2, h - 170, 18, 0, 7); g.stroke(); g.font = '600 18px "Cormorant Garamond", serif'; g.fillText('♪', w / 2, h - 163);
-  });
-}
-const posterTex = img => { const t = new THREE.TextureLoader().load(img); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
-const plaque = () => cv(256, 128, (g, w, h) => {
-  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#f3d891'); gr.addColorStop(.5, '#b8893a'); gr.addColorStop(1, '#f0d08a'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#2a1a08'; g.textAlign = 'center'; g.font = 'italic 600 44px "Cormorant Garamond", serif'; g.fillText('★ Maestro', w / 2, 80);
-});
-const glow = () => cv(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, 2, 64, 64, 64); gr.addColorStop(0, 'rgba(255,236,190,1)'); gr.addColorStop(.25, 'rgba(255,210,140,.5)'); gr.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
-
-/* ---------- la loge ---------- */
-function buildRoom(scene) {
-  const M = {
-    floor: new THREE.MeshStandardMaterial({ map: parquet(), roughness: .55, metalness: 0 }),
-    wall: new THREE.MeshStandardMaterial({ map: wallpaper(), roughness: .85 }),
-    panel: new THREE.MeshStandardMaterial({ map: woodPanel(), roughness: .45, metalness: 0 }),
-    wood: new THREE.MeshPhysicalMaterial({ color: 0x4a2a16, roughness: .32, clearcoat: .6, clearcoatRoughness: .25 }),
-    darkwood: new THREE.MeshPhysicalMaterial({ color: 0x24140b, roughness: .35, clearcoat: .5 }),
-    gold: new THREE.MeshStandardMaterial({ color: 0xd9b26a, metalness: 1, roughness: .28 }),
-    mirror: new THREE.MeshStandardMaterial({ color: 0xbfc6cc, metalness: 1, roughness: .04, envMapIntensity: 1.4 }),
-    bulb: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe2b0, emissiveIntensity: 3.2, roughness: .3 }),
-    ceiling: new THREE.MeshStandardMaterial({ color: 0x1a1214, roughness: .9 }),
-    cloth: new THREE.MeshPhysicalMaterial({ color: 0x0c0c10, roughness: .8, sheen: 1, sheenColor: new THREE.Color(0x404050), sheenRoughness: .5 }),
-    white: new THREE.MeshStandardMaterial({ color: 0xf6f1e6, roughness: .35 }),
-    cork: new THREE.MeshStandardMaterial({ color: 0x9b7650, roughness: .8 }),
-    pages: new THREE.MeshStandardMaterial({ color: 0xece3cf, roughness: .9 }),
-    stage: new THREE.MeshStandardMaterial({ color: 0xffefd0, emissive: 0xffd9a0, emissiveIntensity: 2.6 })
-  };
-  M.floor.map.wrapS = M.floor.map.wrapT = THREE.RepeatWrapping; M.floor.map.repeat.set(3, 3);
-  M.wall.map.wrapS = M.wall.map.wrapT = THREE.RepeatWrapping; M.wall.map.repeat.set(12, 4.5);
-  const add = (geo, mat, x, y, z, ry = 0, cast = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = cast; m.receiveShadow = true; scene.add(m); return m; };
-  // pièce : 6 × 3,2 × 6 m
-  add(new THREE.PlaneGeometry(6, 6).rotateX(-Math.PI / 2), M.floor, 0, 0, 0, 0, false);
-  add(new THREE.PlaneGeometry(6, 6).rotateX(Math.PI / 2), M.ceiling, 0, 3.2, 0, 0, false);
-  add(new THREE.PlaneGeometry(6, 2.1), M.wall, 0, 2.15, -3, 0, false);                         // fond
-  add(new THREE.PlaneGeometry(6, 2.1), M.wall, -3, 2.15, 0, Math.PI / 2, false);               // gauche
-  {                                                                                            // droite : percé pour la porte
-    const sh = new THREE.Shape([[-3, -1.05], [-.6, -1.05], [-.6, .15], [.6, .15], [.6, -1.05], [3, -1.05], [3, 1.05], [-3, 1.05]].map(([x, y]) => new THREE.Vector2(x, y)));
-    const g = new THREE.ShapeGeometry(sh), pa = g.attributes.position, uv = g.attributes.uv;
-    for (let k = 0; k < pa.count; k++) uv.setXY(k, (pa.getX(k) + 3) / 6, (pa.getY(k) + 1.05) / 2.1);
-    add(g, M.wall, 3, 2.15, 0, -Math.PI / 2, false);
-  }
-  add(new THREE.PlaneGeometry(6, 2.1), M.wall, 0, 2.15, 3, Math.PI, false);
-  // lambris bas + cimaise dorée
-  for (const [x, z, ry] of [[0, -2.99, 0], [-2.99, 0, Math.PI / 2], [0, 2.99, Math.PI]]) {
-    add(new THREE.BoxGeometry(6, 1.1, .04), M.panel, x, .55, z, ry, false);
-    add(new THREE.BoxGeometry(6, .05, .06), M.gold, x, 1.12, z, ry, false);
-  }
-  add(new THREE.BoxGeometry(.04, 1.1, 2.3), M.panel, 2.99, .55, -1.85, 0, false); add(new THREE.BoxGeometry(.04, 1.1, 2.3), M.panel, 2.99, .55, 1.85, 0, false);
-  // coiffeuse + miroir à ampoules (mur du fond)
-  const desk = new THREE.Group(); scene.add(desk);
-  const dk = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; desk.add(o); return o; };
-  dk(new THREE.BoxGeometry(2.4, .06, .8), M.wood, 0, .78, -2.55);
-  dk(new THREE.BoxGeometry(.6, .72, .74), M.darkwood, -.85, .39, -2.56); dk(new THREE.BoxGeometry(.6, .72, .74), M.darkwood, .85, .39, -2.56);
-  for (const x of [-.85, .85]) for (const y of [.2, .48]) dk(new THREE.BoxGeometry(.04, .02, .02), M.gold, x, y, -2.18);
-  const mob = document.body.classList.contains('m-mobile');
-  const mir = new Reflector(new THREE.PlaneGeometry(1.9, 1.15), { textureWidth: mob ? 512 : 1024, textureHeight: mob ? 310 : 620, color: 0xb9b2a8, clipBias: .003 });
-  mir.position.set(0, 1.55, -2.935); desk.add(mir);
-  dk(new THREE.BoxGeometry(1.94, 1.19, .03), M.darkwood, 0, 1.55, -2.96);
-  dk(new THREE.BoxGeometry(2.06, .06, .06), M.gold, 0, 2.15, -2.94); dk(new THREE.BoxGeometry(2.06, .06, .06), M.gold, 0, .95, -2.94);
-  dk(new THREE.BoxGeometry(.06, 1.26, .06), M.gold, -1.0, 1.55, -2.94); dk(new THREE.BoxGeometry(.06, 1.26, .06), M.gold, 1.0, 1.55, -2.94);
-  const bulbG = new THREE.SphereGeometry(.045, 16, 12), halo = new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .55 });
-  const bulbs = [];
-  for (let k = 0; k < 7; k++) bulbs.push([-0.9 + k * .3, 2.2]); for (let k = 0; k < 4; k++) { bulbs.push([-1.06, 1.0 + k * .36]); bulbs.push([1.06, 1.0 + k * .36]); }
-  bulbs.forEach(([x, y]) => { const b = new THREE.Mesh(bulbG, M.bulb); b.position.set(x, y, -2.9); desk.add(b); const s = new THREE.Sprite(halo); s.scale.setScalar(.32); s.position.set(x, y, -2.86); desk.add(s); });
-  const warm = new THREE.PointLight(0xffd7a0, 18, 7, 2); warm.position.set(0, 1.7, -2.4); scene.add(warm);
-  // partitions sur le bureau (cliquables)
-  const books = [];
-  // baguette du chef
-  const baton = new THREE.Group(); baton.position.set(.55, .825, -2.35); baton.rotation.set(0, -.6, Math.PI / 2); scene.add(baton);
-  const st = new THREE.Mesh(new THREE.CylinderGeometry(.0022, .004, .38, 10), M.white); st.position.y = .21; st.castShadow = true; baton.add(st);
-  const hd = new THREE.Mesh(new THREE.CylinderGeometry(.009, .007, .06, 14), M.cork); hd.castShadow = true; baton.add(hd);
-  // lampe de bureau (seule ombre)
-  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(.07, .09, .03, 24), M.gold); lampBase.position.set(-.8, .825, -2.7); scene.add(lampBase);
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, .45, 8), M.gold); arm.position.set(-.8, 1.05, -2.7); scene.add(arm);
-  const shade = new THREE.Mesh(new THREE.ConeGeometry(.12, .12, 24, 1, true), new THREE.MeshStandardMaterial({ color: 0x1d3a2a, roughness: .5, metalness: .3, side: THREE.DoubleSide })); shade.position.set(-.72, 1.26, -2.62); shade.rotation.z = -.5; scene.add(shade);
-  const spot = new THREE.SpotLight(0xffe1b0, 9, 4, .7, .65, 2); spot.position.set(-.68, 1.22, -2.58); spot.target.position.set(-.1, .8, -2.35); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.bias = -.0004; spot.shadow.normalBias = .02; scene.add(spot, spot.target);
-  // affiche du concert (mur gauche) + seconde affiche (mur du fond, à droite)
-  const frame = (tex, w, h, x, y, z, ry) => {
-    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; scene.add(g);
-    const f = new THREE.Mesh(new THREE.BoxGeometry(w + .1, h + .1, .04), M.gold); g.add(f);
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: .55 })); p.position.z = .022; g.add(p);
-    return g;
-  };
-  frame(posterTex(AFFICHE), 1.9, .73, -2.95, 1.85, -.2, Math.PI / 2);
-  frame(posterTex(AFFICHE2), .95, .42, 2.0, 1.95, -2.95, 0);
-  // portant avec queue-de-pie
-  const rack = new THREE.Group(); rack.position.set(-2.3, 0, 1.6); scene.add(rack);
-  [[-.45], [.45]].forEach(([x]) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(.015, .015, 1.75, 10), M.gold); p.position.set(x, .875, 0); rack.add(p); });
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(.013, .013, .95, 10).rotateZ(Math.PI / 2), M.gold); bar.position.y = 1.74; rack.add(bar);
-  const coat = new THREE.Mesh(new THREE.CylinderGeometry(.2, .27, 1.05, 24, 1, true, 0, Math.PI * 1.75), M.cloth); coat.position.set(0, 1.18, 0); coat.rotation.y = Math.PI * .6; coat.castShadow = true; rack.add(coat);
-  const tails = new THREE.Mesh(new THREE.BoxGeometry(.28, .45, .02), M.cloth); tails.position.set(0, .48, -.18); tails.rotation.x = .08; rack.add(tails);
-  const shirt = new THREE.Mesh(new THREE.PlaneGeometry(.16, .42), M.white); shirt.position.set(0, 1.32, .205); rack.add(shirt);
-  // étui de violoncelle
-  const caseShape = new THREE.Shape(); caseShape.moveTo(0, 0); caseShape.bezierCurveTo(.22, 0, .25, .25, .18, .42); caseShape.bezierCurveTo(.15, .5, .2, .62, .16, .78); caseShape.bezierCurveTo(.12, 1.05, .06, 1.25, 0, 1.3); caseShape.bezierCurveTo(-.06, 1.25, -.12, 1.05, -.16, .78); caseShape.bezierCurveTo(-.2, .62, -.15, .5, -.18, .42); caseShape.bezierCurveTo(-.25, .25, -.22, 0, 0, 0);
-  const cs = new THREE.Mesh(new THREE.ExtrudeGeometry(caseShape, { depth: .22, bevelEnabled: true, bevelThickness: .04, bevelSize: .03, bevelSegments: 4, curveSegments: 24 }), new THREE.MeshPhysicalMaterial({ color: 0x14141a, roughness: .35, clearcoat: .8 }));
-  cs.position.set(-2.75, .05, -1.7); cs.rotation.set(-.12, Math.PI / 2, 0); cs.castShadow = true; scene.add(cs);
-  // porte des coulisses (mur droit) + plaque, et la scène derrière
-  const door = new THREE.Group(); door.position.set(2.97, 0, 0); scene.add(door);
-  const jamb = (w, h, x, y) => { const j = new THREE.Mesh(new THREE.BoxGeometry(.12, h, w), M.darkwood); j.position.set(0, y, x); door.add(j); };
-  jamb(.1, 2.3, -.6, 1.15); jamb(.1, 2.3, .6, 1.15); jamb(1.3, .1, 0, 2.3);
-  const leaf = new THREE.Group(); leaf.position.set(0, 0, .55); door.add(leaf);                 // charnière
-  const lf = new THREE.Mesh(new THREE.BoxGeometry(.05, 2.2, 1.08), M.wood); lf.position.set(0, 1.1, -.54); lf.castShadow = true; leaf.add(lf);
-  const pl = new THREE.Mesh(new THREE.PlaneGeometry(.34, .17), new THREE.MeshStandardMaterial({ map: plaque(), metalness: .7, roughness: .3 })); pl.position.set(-.03, 1.6, -.54); pl.rotation.y = -Math.PI / 2; leaf.add(pl);
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(.035, 16, 12), M.gold); knob.position.set(-.06, 1.02, -.95); leaf.add(knob);
-  // couloir des coulisses : sol, murs sombres, plafond, et la lumière de la scène au bout
-  add(new THREE.PlaneGeometry(1.5, 1.2).rotateX(-Math.PI / 2), M.floor, 3.75, .001, 0, 0, false);
-  add(new THREE.PlaneGeometry(1.5, 1.2).rotateX(Math.PI / 2), M.darkwood, 3.75, 2.3, 0, 0, false);
-  add(new THREE.PlaneGeometry(1.5, 2.3), M.darkwood, 3.75, 1.15, -.6, 0, false);
-  add(new THREE.PlaneGeometry(1.5, 2.3), M.darkwood, 3.75, 1.15, .6, Math.PI, false);
-  const beyond = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.3), M.stage); beyond.position.set(4.49, 1.15, 0); beyond.rotation.y = -Math.PI / 2; scene.add(beyond);
-  const stageLight = new THREE.PointLight(0xffd9a0, 0, 6, 2); stageLight.position.set(4.1, 1.6, 0); scene.add(stageLight);
-  const hemi = new THREE.HemisphereLight(0xffe7c8, 0x2a1410, .35); scene.add(hemi);
-  return { books, M, leaf, stageLight, add };
-}
-function addBooks(scene, R, pieces, current) {
-  const list = Object.values(pieces);
-  list.forEach((p, i) => {
-    const g = new THREE.Group(); g.position.set(-.32 + i * .5, .815, -2.45); g.rotation.y = (i ? -.08 : .1); scene.add(g);
-    const mats = [R.M.pages, R.M.pages, new THREE.MeshPhysicalMaterial({ map: scoreCover(p, i), roughness: .6, sheen: .6, sheenColor: new THREE.Color(0x553322) }), R.M.darkwood, R.M.pages, R.M.pages];
-    const b = new THREE.Mesh(new THREE.BoxGeometry(.3, .03, .4), mats); b.position.y = .015; b.castShadow = b.receiveShadow = true; g.add(b);
-    g.userData = { piece: p.id, base: g.position.y }; R.books.push(g);
-  });
-}
 
 /* ---------- caméra : plans du scénario ---------- */
 const SHOTS = {
-  loge: { p: [0.2, 1.62, 2.4], t: [-.2, 1.35, -2.2], fov: 52 },
-  bureau: { p: [0.05, 1.5, -1.15], t: [0.05, .8, -2.45], fov: 42 },
-  miroir: { p: [-1.3, 1.6, -.4], t: [-.4, 1.45, -2.9], fov: 46 },
+  loge: { p: [-2.35, 1.64, 2.55], t: [1.0, 1.18, -1.7], fov: 60 },
+  logeP: { p: [-1.2, 1.7, 2.4], t: [.2, 1.35, -2.6], fov: 52 },
+  bureauP: { p: [DX + .08, 1.55, -1.55], t: [DX + .02, .78, -2.5], fov: 34 },
+  bureau: { p: [DX + .1, 1.45, -1.3], t: [DX + .02, .8, -2.48], fov: 40 },
+  miroir: { p: [DX - .35, 1.66, -.55], t: [DX + .05, 1.42, -2.95], fov: 50 },
   porte: { p: [-0.6, 1.58, 1.1], t: [3, 1.25, -.1], fov: 54 },
   sortie: { p: [3.4, 1.55, 0], t: [6, 1.4, 0], fov: 60 }
 };
@@ -232,7 +76,7 @@ export function startScenario(api) {
       <div><div class="steps"><i></i><i></i><i></i><i></i></div><div class="lang"><button data-l="fr" class="${LANG === 'fr' ? 'on' : ''}">FR</button><button data-l="en" class="${LANG === 'en' ? 'on' : ''}">EN</button></div></div></div>
     <div class="panel"></div><div class="fade"></div>`;
   document.body.appendChild(root);
-  root.querySelectorAll('.lang button').forEach(b => b.onclick = () => { if (b.dataset.l !== LANG) { api.save(); setLang(b.dataset.l); } });
+  root.querySelectorAll('.lang button').forEach(b => b.onclick = () => { if (b.dataset.l !== LANG) { api.save(choice, step === 'porte' ? 'miroir' : step); setLang(b.dataset.l); } });
   const panel = root.querySelector('.panel'), tags = root.querySelector('.tags'), fade = root.querySelector('.fade');
 
   // ---------- moteur 3D léger ----------
@@ -243,15 +87,29 @@ export function startScenario(api) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;   // rendu à la demande : l'ombre n'est calculée qu'aux images réellement dessinées
   root.prepend(renderer.domElement);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x07050a);
-  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(renderer), .04).texture; scene.environmentIntensity = .35; pm.dispose();
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   // ombres recalculées seulement quand un objet bouge (porte, livres)
+  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(renderer), .04).texture; scene.environmentIntensity = .3; pm.dispose();
   const cam = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, .05, 40);
-  const R = buildRoom(scene); addBooks(scene, R, api.pieces, api.current);
-  const tgt = new THREE.Vector3();
-  const setShot = s => { cam.position.set(...s.p); tgt.set(...s.t); cam.fov = s.fov; cam.updateProjectionMatrix(); cam.lookAt(tgt); };
-  setShot(SHOTS.loge);
-  let need = 3, anim = null, raf = 0, alive = true;
+  const R = buildLoge(scene, { pieces: api.pieces, mobile, AFFICHE, AFFICHE2 });
+  try {   // couvertures et cartels repeints dès que les polices du site sont prêtes
+    Promise.all([`italic 600 70px "Cormorant Garamond"`, `500 30px "Cormorant Garamond"`, `600 20px Inter`].map(f => document.fonts.load(f))).then(() => { if (alive) { R.fontsReady(); need = 3; } }).catch(() => { });
+  } catch (_) { }
+  const tgt = new THREE.Vector3(), base = new THREE.Vector3(), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // cadrage selon l'écran : champ horizontal conservé (écrans étroits), et en portrait l'image remonte au-dessus du panneau
+  let rawFov = 52;
+  function frameCam() {
+    const w = innerWidth, h = innerHeight, portrait = w / h < .9, side = !portrait && h < 520 && w / h > 1.3;   // téléphone à l'horizontale : panneau à droite, image à gauche
+    const fullH = portrait ? h * 1.45 : h, fullW = side ? w * 1.35 : w, ref = 16 / 9;
+    cam.aspect = fullW / fullH; let f = rawFov;
+    if (cam.aspect < ref) { const hf = 2 * Math.atan(Math.tan(f * Math.PI / 360) * ref); f = Math.min(portrait ? 96 : 80, 2 * Math.atan(Math.tan(hf / 2) / cam.aspect) * 180 / Math.PI * (portrait ? .82 : 1)); }
+    cam.fov = f; if (portrait || side) cam.setViewOffset(fullW, fullH, fullW - w, fullH - h, w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix();
+  }
+  const shot = name => (innerWidth / innerHeight < .9 && SHOTS[name + 'P']) || SHOTS[name];
+  const setShot = s => { cam.position.set(...s.p); tgt.set(...s.t); rawFov = s.fov; frameCam(); cam.lookAt(tgt); base.copy(cam.position); };
+  setShot(shot('loge'));
+  let need = 3, anim = null, raf = 0, alive = true, lastIdle = 0;
   const go = (name, ms = 1400, then) => {
-    const a = { p: cam.position.clone(), t: tgt.clone(), fov: cam.fov }, b = SHOTS[name];
+    const a = { p: base.clone(), t: tgt.clone(), fov: rawFov }, b = shot(name);
     anim = { t0: performance.now(), ms, a, b, then };
   };
   const doorAnim = { v: 0, to: 0 };
@@ -261,16 +119,25 @@ export function startScenario(api) {
     if (anim) {
       const k = Math.min(1, (now - anim.t0) / anim.ms), e = ease(k);
       cam.position.lerpVectors(anim.a.p, new THREE.Vector3(...anim.b.p), e); tgt.lerpVectors(anim.a.t, new THREE.Vector3(...anim.b.t), e);
-      cam.fov = anim.a.fov + (anim.b.fov - anim.a.fov) * e; cam.updateProjectionMatrix(); cam.lookAt(tgt); moving = true;
-      if (k >= 1) { const th = anim.then; anim = null; th && th(); }
+      rawFov = anim.a.fov + (anim.b.fov - anim.a.fov) * e; frameCam(); cam.lookAt(tgt); moving = true;
+      if (k >= 1) { const th = anim.then; anim = null; base.copy(cam.position); th && th(); }
     }
-    if (Math.abs(doorAnim.v - doorAnim.to) > .001) { doorAnim.v += (doorAnim.to - doorAnim.v) * .08; R.leaf.rotation.y = doorAnim.v; R.stageLight.intensity = 30 * Math.abs(doorAnim.v) / 1.6; moving = true; }
-    R.books.forEach(g => { const want = g.userData.base + (g.userData.hover || g.userData.on ? .05 : 0); if (Math.abs(g.position.y - want) > .0005) { g.position.y += (want - g.position.y) * .2; moving = true; } });
+    let shadows = false;
+    if (Math.abs(doorAnim.v - doorAnim.to) > .001) { doorAnim.v += (doorAnim.to - doorAnim.v) * .08; R.leaf.rotation.y = doorAnim.v; R.stageLight.intensity = 30 * Math.abs(doorAnim.v) / 1.6; moving = shadows = true; }
+    R.books.forEach(g => {
+      const u = g.userData, want = u.base + (u.hover || u.on ? .035 : 0);
+      if (Math.abs(g.position.y - want) > .0005) { g.position.y += (want - g.position.y) * .2; moving = shadows = true; }
+      const ow = u.open ? 2.85 : 0; if (Math.abs(u.pivot.rotation.z - ow) > .002) { u.pivot.rotation.z += (ow - u.pivot.rotation.z) * .14; moving = shadows = true; }
+    });
+    if (!anim && !mobile && !reduced && now - lastIdle > 33) {   // souffle de la caméra au repos (30 i/s, ordinateur seulement)
+      lastIdle = now; const k = now / 1000; cam.position.set(base.x + Math.sin(k * .37) * .012, base.y + Math.sin(k * .51) * .008, base.z); cam.lookAt(tgt); moving = true;
+    }
+    if (shadows) renderer.shadowMap.needsUpdate = true;
     if (moving || need > 0) { if (need > 0) need--; renderer.render(scene, cam); placeTags(); }
   }
   raf = requestAnimationFrame(loop);
   addEventListener('resize', onResize);
-  function onResize() { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); need = 2; }
+  function onResize() { renderer.setSize(innerWidth, innerHeight); frameCam(); need = 2; }
 
   // ---------- interaction avec les partitions (clic sur une couverture) ----------
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
@@ -281,7 +148,7 @@ export function startScenario(api) {
   function placeTags() {
     if (step !== 'bureau') { tags.innerHTML = ''; return; }
     if (!tags.children.length) tags.innerHTML = R.books.map(g => { const p = api.pieces[g.userData.piece]; return `<div class="tag" data-p="${p.id}"><b>${p.title.length > 30 ? p.title.slice(0, 28) + '…' : p.title}</b><small>${p.subtitle}</small></div>`; }).join('');
-    R.books.forEach((g, i) => { const el = tags.children[i]; proj.set(g.position.x, g.position.y + .05, g.position.z - .22).project(cam); el.style.left = (proj.x * .5 + .5) * innerWidth + 'px'; el.style.top = (-proj.y * .5 + .5) * innerHeight + 'px'; el.classList.toggle('on', g.userData.piece === choice.piece); el.onclick = () => choosePiece(g.userData.piece); });
+    R.books.forEach((g, i) => { const el = tags.children[i]; proj.set(g.position.x, g.position.y + .06, g.position.z - .2).project(cam); el.style.left = (proj.x * .5 + .5) * innerWidth + 'px'; el.style.top = (-proj.y * .5 + .5) * innerHeight + 'px'; el.classList.toggle('on', g.userData.piece === choice.piece); el.onclick = () => choosePiece(g.userData.piece); });
   }
 
   // ---------- étapes ----------
@@ -296,36 +163,56 @@ export function startScenario(api) {
     ['regie', L('Régie lumière', 'Lighting desk'), L('Projecteurs, couleurs, effets — pour le chef.', 'Spotlights, colours, effects — for the conductor.')],
     ['listen', L('Écouter', 'Listen'), L('L’orchestre joue seul, installez-vous.', 'The orchestra plays on its own.')]
   ];
+  const back = fn => { const el = panel.querySelector('#scBack'); if (el) el.onclick = fn; };
   function showLoge() {
-    step = 'loge'; dots(); go('loge', 1200);
+    step = 'loge'; dots(); closeBooks(); go('loge', 1200);
+    panel.classList.remove('hide');
     panel.innerHTML = `<div class="kick">${L('Acte I · La loge du chef', 'Act I · The conductor’s dressing room')}</div><h2>${L('Ce soir, qui êtes-vous ?', 'Tonight, who are you?')}</h2>
       <div class="cards">${ROLES.map(([k, t, d]) => `<button class="card${choice.role === k ? ' on' : ''}" data-r="${k}"><b>${t}</b><small>${d}</small></button>`).join('')}</div>
-      <div class="row"><span class="note">${L('Choisissez, puis passez au bureau.', 'Choose, then go to the desk.')}</span><button class="cta" id="scNext1">${L('Au bureau', 'To the desk')} →</button></div>`;
-    panel.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { choice.role = b.dataset.r; panel.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x === b)); });
+      <div class="row"><span class="note" id="scNote1">${nextNote()}</span><button class="cta" id="scNext1">${nextLabel()} →</button></div>`;
+    panel.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+      choice.role = b.dataset.r; panel.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x === b));
+      panel.querySelector('#scNext1').textContent = nextLabel() + ' →'; panel.querySelector('#scNote1').textContent = nextNote();
+    });
     panel.querySelector('#scNext1').onclick = () => (choice.role === 'regie' ? showMiroir() : showBureau());
   }
+  // la régie ne choisit pas l'œuvre (elle suit le chef) : elle va directement au miroir
+  function nextLabel() { return choice.role === 'regie' ? L('Au miroir', 'To the mirror') : L('Au bureau', 'To the desk'); }
+  function nextNote() { return choice.role === 'regie' ? L('La partition est celle du chef : vous la recevrez en vous connectant.', 'The score is the conductor’s: you will receive it once connected.') : L('Choisissez, puis passez au bureau.', 'Choose, then go to the desk.'); }
+  function closeBooks() { R.books.forEach(g => { g.userData.open = 0; g.userData.hover = false; }); }
   function showBureau() {
-    step = 'bureau'; dots(); panel.classList.add('hide'); tags.innerHTML = '';
+    step = 'bureau'; dots(); panel.classList.add('hide'); tags.innerHTML = ''; closeBooks();
     R.books.forEach(g => g.userData.on = g.userData.piece === choice.piece);
     go('bureau', 1500, () => {
+      if (step !== 'bureau') return;
       panel.classList.remove('hide');
       panel.innerHTML = `<div class="kick">${L('Acte II · Le bureau du chef', 'Act II · The conductor’s desk')}</div><h2>${L('Quelle partition ouvrez-vous ?', 'Which score do you open?')}</h2>
-        <div class="row"><button class="btn" id="scBack">← ${L('Retour', 'Back')}</button><span class="note">${L('Cliquez sur une couverture.', 'Click a cover.')}</span><button class="cta" id="scNext2">${L('Ouvrir cette partition', 'Open this score')} →</button></div>`;
-      panel.querySelector('#scBack').onclick = showLoge;
+        <div class="row"><button class="btn" id="scBack">← ${L('Retour', 'Back')}</button><span class="note">${mobile ? L('Touchez une couverture, puis ouvrez-la.', 'Tap a cover, then open it.') : L('Choisissez une couverture (clic ou ← →), puis ouvrez-la.', 'Pick a cover (click or ← →), then open it.')}</span><button class="cta" id="scNext2">${L('Ouvrir la partition', 'Open the score')} →</button></div>`;
+      back(showLoge);
       panel.querySelector('#scNext2').onclick = () => choosePiece(choice.piece, true);
       need = 2;
     });
   }
+  let opening = false;
   function choosePiece(id, confirm) {
+    if (opening) return;
+    if (!confirm && id === choice.piece && step === 'bureau' && !panel.classList.contains('hide')) confirm = true;   // second clic sur la partition choisie : on l'ouvre
     choice.piece = id; R.books.forEach(g => g.userData.on = g.userData.piece === id); need = 2; placeTags();
     if (!confirm) return;
-    if (id !== api.current) { api.save(choice, 'miroir'); api.reloadPiece(id); return; }   // autre œuvre : la salle se reconstruit
-    showMiroir();
+    opening = true; panel.classList.add('hide'); tags.innerHTML = '';
+    R.books.forEach(g => { if (g.userData.piece === id) g.userData.open = 1; });            // la couverture s'ouvre sur la page de titre
+    setTimeout(() => {
+      opening = false;
+      if (!alive) return;
+      if (id !== api.current) { api.save(choice, choice.role === 'listen' ? 'porte' : 'miroir'); api.reloadPiece(id); return; }   // autre œuvre : la salle se reconstruit
+      choice.role === 'listen' ? showPorte() : showMiroir();
+    }, 900);
   }
   function seg(id, items, cur) { return `<div class="seg" id="${id}">${items.map(([v, t, s]) => `<button data-v="${v}" class="${v === cur ? 'on' : ''}">${t}${s ? `<small>${s}</small>` : ''}</button>`).join('')}</div>`; }
   function showMiroir() {
-    step = 'miroir'; dots(); panel.classList.add('hide');
+    step = 'miroir'; dots(); panel.classList.add('hide'); tags.innerHTML = ''; doorAnim.to = 0;
     go('miroir', 1400, () => {
+      if (step !== 'miroir') return;
       panel.classList.remove('hide');
       const conductor = choice.role === 'solo' || choice.role === 'chef', duo = choice.role === 'chef' || choice.role === 'regie';
       const M = meter();
@@ -345,46 +232,71 @@ export function startScenario(api) {
       if (choice.mode === 'cam' && conductor) api.preload();
       const rc = panel.querySelector('#scCreate');
       if (rc) rc.onclick = async () => { try { const c = await api.hostRoom(choice.role, panel.querySelector('#scRoom').value); panel.querySelector('#scRoom').value = c; choice.room = c; choice.host = true; panel.querySelector('#scRoomNote').textContent = L('Code créé — donnez-le à l’autre poste.', 'Code created — give it to the other PC.'); } catch (e) { panel.querySelector('#scRoomNote').textContent = e.message; } };
-      const ri = panel.querySelector('#scRoom'); if (ri) ri.oninput = () => { choice.room = ri.value; choice.host = false; };
-      panel.querySelector('#scBack').onclick = () => (choice.role === 'regie' ? showLoge() : showBureau());
+      const ri = panel.querySelector('#scRoom'); if (ri) ri.oninput = () => { const v = ri.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''); if (v !== ri.value) ri.value = v; choice.room = v; choice.host = false; };
+      back(() => (choice.role === 'regie' ? showLoge() : showBureau()));
       const rh = panel.querySelector('#scReh'); if (rh) rh.onclick = () => enter(true);
-      panel.querySelector('#scNext3').onclick = showPorte;
+      panel.querySelector('#scNext3').onclick = () => {
+        if (duo && !String(choice.room || '').trim() && !api.roomInfo()) {   // à deux, il faut un code de salle commun
+          const n = panel.querySelector('#scRoomNote'); n.textContent = L('Créez un code, ou saisissez celui de l’autre poste.', 'Create a code, or enter the other PC’s code.'); n.style.color = '#f3c46b';
+          const inp = panel.querySelector('#scRoom'); inp.focus(); inp.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 260 });
+          return;
+        }
+        showPorte();
+      };
     });
   }
   function showPorte() {
-    step = 'porte'; dots(); panel.classList.add('hide');
+    step = 'porte'; dots(); panel.classList.add('hide'); tags.innerHTML = '';
     go('porte', 1300, () => {
+      if (step !== 'porte') return;
       doorAnim.to = 1.6;   // la porte s'ouvre, la lumière de scène entre dans la loge
       panel.classList.remove('hide');
       const ready = api.ready();
       panel.innerHTML = `<div class="kick">${L('Acte IV · Les coulisses', 'Act IV · Backstage')}</div><h2>${L('La salle est pleine. On vous attend.', 'The hall is full. They are waiting for you.')}</h2>
         <div class="row"><button class="btn" id="scBack">← ${L('Retour', 'Back')}</button><span class="note" id="scWait">${ready ? '' : L('La salle se prépare…', 'The hall is getting ready…')}</span>
         <button class="cta" id="scGo" ${ready ? '' : 'disabled'}>${choice.role === 'regie' ? L('Prendre la régie', 'Take the desk') : choice.role === 'listen' ? L('Entrer dans la salle', 'Enter the hall') : L('Entrer en scène', 'Walk on stage')}</button></div>`;
-      panel.querySelector('#scBack').onclick = () => { doorAnim.to = 0; showMiroir(); };
+      back(() => { doorAnim.to = 0; choice.role === 'listen' ? showBureau() : showMiroir(); });
       const goBtn = panel.querySelector('#scGo');
       if (!ready) { const iv = setInterval(() => { if (!alive) return clearInterval(iv); if (api.ready()) { clearInterval(iv); goBtn.disabled = false; const w = panel.querySelector('#scWait'); if (w) w.textContent = ''; } }, 300); }
       goBtn.onclick = () => enter(false);
     });
   }
   // ---------- entrée en scène : on franchit la porte, éclat de lumière, la salle apparaît ----------
+  let entering = false;
   function enter(rehearsal) {
+    if (entering) return; entering = true; step = 'sortie';
     panel.classList.add('hide'); tags.innerHTML = '';
     doorAnim.to = 1.6;
     api.apply(choice);                         // rôle, battue, niveau, salle… (avant le clic qui débloque le son)
     api.begin(choice, rehearsal);              // dans le geste utilisateur : son + caméra autorisés
-    go('sortie', 900);
+    go('sortie', 1000);
     setTimeout(() => { fade.style.opacity = 1; }, 350);
     setTimeout(() => { root.style.transition = 'opacity .6s'; root.style.opacity = 0; }, 1100);
     setTimeout(dispose, 1800);
   }
   function dispose() {
-    alive = false; cancelAnimationFrame(raf); removeEventListener('resize', onResize);
+    alive = false; cancelAnimationFrame(raf); removeEventListener('resize', onResize); window.__scnKey = null;
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach(x => { for (const k in x) if (x[k] && x[k].isTexture) x[k].dispose(); x.dispose(); }); });
     renderer.dispose(); try { renderer.forceContextLoss(); } catch (_) { } root.remove(); st0.remove();
     api.done && api.done();
   }
   // reprise après rechargement (changement d'œuvre) ou invitation : on reprend à l'étape demandée
   const from = api.resumeAt;
-  if (from === 'miroir') { setShot(SHOTS.bureau); showMiroir(); } else showLoge();
+  if (from === 'miroir') { setShot(shot('bureau')); showMiroir(); }
+  else if (from === 'porte') { setShot(shot('bureau')); showPorte(); }
+  else if (from === 'bureau') showBureau();
+  else showLoge();
+  // ---------- clavier : Entrée = suivant, Échap = retour, ← → = choix ----------
+  function onKey(e) {
+    if (!alive || e.target.tagName === 'INPUT' && e.key !== 'Enter') return;
+    if (e.key === 'Enter') { const c = panel.classList.contains('hide') ? null : panel.querySelector('.cta:not([disabled])'); if (c) { e.preventDefault(); c.click(); } }
+    else if (e.key === 'Escape') { const b = panel.querySelector('#scBack'); if (b && !panel.classList.contains('hide')) { e.preventDefault(); b.click(); } }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const d = e.key === 'ArrowRight' ? 1 : -1;
+      if (step === 'bureau') { const ids = R.books.map(g => g.userData.piece), i = ids.indexOf(choice.piece); choosePiece(ids[(i + d + ids.length) % ids.length]); e.preventDefault(); }
+      else if (step === 'loge') { const cards = [...panel.querySelectorAll('[data-r]')], i = cards.findIndex(c => c.dataset.r === choice.role); cards[(i + d + cards.length) % cards.length].click(); e.preventDefault(); }
+    }
+  }
+  window.__scnKey = onKey;
   return { dispose };
 }

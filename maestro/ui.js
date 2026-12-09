@@ -32,7 +32,7 @@ const CSS = `
 #mChips button.on{background:linear-gradient(180deg,rgba(233,199,123,.3),rgba(184,137,58,.18));color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-line)}
 #mGuide{position:fixed;inset:0;z-index:38;pointer-events:none;width:100%;height:100%}
 #mPad{position:fixed;z-index:38;right:3vw;top:20vh;width:min(32vw,400px);height:48vh;border:1px solid var(--m-line);border-radius:22px;background:radial-gradient(ellipse at 50% 85%,rgba(233,199,123,.12),transparent 70%),rgba(10,8,10,.25);touch-action:none;cursor:crosshair}
-#mPad span{position:absolute;left:0;right:0;bottom:14px;text-align:center;font:500 11px Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--m-mute)}
+#mPad span{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);white-space:nowrap;padding:4px 10px;border-radius:999px;background:rgba(10,8,10,.62);text-align:center;font:500 11px Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#d8cbb8}
 #cam{position:fixed;z-index:41;left:14px;top:14px;width:300px;height:225px;border-radius:14px;overflow:hidden;display:none}#cam.on{display:block}#cam canvas{width:100%;height:100%;display:block}
 #mToast{position:fixed;z-index:70;left:50%;bottom:110px;transform:translate(-50%,8px);max-width:min(620px,92vw);padding:12px 20px;opacity:0;transition:.35s;pointer-events:none;text-align:center;font:400 14px/1.45 Inter,sans-serif;color:var(--m-ink)}#mToast.on{opacity:1;transform:translate(-50%,0)}
 /* ---------- accueil « programme » ---------- */
