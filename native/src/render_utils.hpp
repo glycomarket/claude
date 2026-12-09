@@ -90,14 +90,14 @@ public:
         cylinder(m, rb, ra, len, seg, k, caps);
     }
     // sphère (ou ellipsoïde via la matrice), éventuellement partielle (thetaMax < PI)
-    void sphere(const Matrix& m, float r, int rings, int seg, Color k, float thetaMax = PI) {
+    void sphere(const Matrix& m, float r, int rings, int seg, Color k, float thetaMax = PI, float thetaMin = 0) {
         Matrix nm = normalMatrix(m);
         auto P = [&](float th, float ph) { return Vector3{r * sinf(th) * sinf(ph), r * cosf(th), r * sinf(th) * cosf(ph)}; };
         for (int i = 0; i < rings; i++) for (int j = 0; j < seg; j++) {
-            float t0 = thetaMax * i / rings, t1 = thetaMax * (i + 1) / rings, p0 = 2 * PI * j / seg, p1 = 2 * PI * (j + 1) / seg;
+            float t0 = thetaMin + (thetaMax - thetaMin) * i / rings, t1 = thetaMin + (thetaMax - thetaMin) * (i + 1) / rings, p0 = 2 * PI * j / seg, p1 = 2 * PI * (j + 1) / seg;
             Vector3 v[4] = {P(t0, p0), P(t0, p1), P(t1, p1), P(t1, p0)}, w[4], n[4];
             for (int q = 0; q < 4; q++) { n[q] = Vector3Normalize(Vector3Transform(Vector3Normalize(v[q]), nm)); w[q] = Vector3Transform(v[q], m); }
-            if (i > 0) tri(w[0], w[1], w[2], n[0], n[1], n[2], k);
+            if (i > 0 || thetaMin > 0) tri(w[0], w[1], w[2], n[0], n[1], n[2], k);
             tri(w[0], w[2], w[3], n[0], n[2], n[3], k);
         }
     }
@@ -271,7 +271,7 @@ public:
     void apply(const LightRig& L, Vector3 viewPos) {
         for (Shader* s : {&stat, &inst}) set(*s, L, viewPos);
     }
-private:
+    // même éclairage pour un shader supplémentaire (ex. musiciens, Étape 3)
     static void set(Shader& s, const LightRig& L, Vector3 vp) {
         auto loc = [&](const char* n) { return GetShaderLocation(s, n); };
         SetShaderValue(s, s.locs[SHADER_LOC_VECTOR_VIEW], &vp, SHADER_UNIFORM_VEC3);

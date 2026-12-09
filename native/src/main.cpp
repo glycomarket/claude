@@ -1,10 +1,12 @@
 // main.cpp — Philharmonie Luxembourg · Grand Auditorium (portage natif C++17 / Raylib 5.x)
 // ÉTAPE 1 : fenêtre, caméra libre + préréglages, architecture de la salle, ~1 900 sièges instanciés.
 // ÉTAPE 2 : projecteurs DMX, faisceaux volumétriques additifs, gobos, brume, console à l'écran (lighting.*).
+// ÉTAPE 3 : 86 musiciens + chef, instruments, animation procédurale synchronisée sur le tempo (musicians.*).
 //
 // Commandes : ZQSD / WASD = se déplacer · clic droit maintenu + souris = regarder · Espace / C = monter / descendre
 //             Maj = rapide · molette = avancer · 1-5 = préréglages (Parterre, Balcon, Loge, Chef, Scène)
 //             Tab / Maj+Tab = tous les préréglages du HTML · F1 = aide · F12 = capture
+//             Concert : Entrée = jouer / arrêter · + / - = tempo
 //             Console : 6-0 palettes · F3-F10 mémoires · B noir · X strobe · P pulse · F flash · G gobo · M mouvement · F2 console
 // Options (tests) : --preset <id> --cue <0-7> --shot <fichier.png> --frames <n> --bench
 #include "raylib.h"
@@ -13,6 +15,7 @@
 #include "scene_data.hpp"
 #include "render_utils.hpp"
 #include "lighting.hpp"
+#include "musicians.hpp"
 #include <vector>
 #include <string>
 #include <cstdio>
@@ -338,7 +341,10 @@ int main(int argc, char** argv) {
     gfx::bindGoboAtlas(shader.stat, hallMat, lighting.atlas());
     for (auto& m : seatMat) gfx::bindGoboAtlas(shader.inst, m, lighting.atlas());
     if (cueArg >= 0 && cueArg < 8) { lighting.S.fadeMs = 0; lighting.applyCue(cueArg); lighting.S.fadeMs = 1000; }
-    const float bpm = 100;   // tempo de référence (pulsation des effets)
+    // --- ÉTAPE 3 : orchestre (positions et pupitres repris du HTML)
+    orch::Orchestra orchestra; orchestra.init(makeStageLayout());
+    float bpm = 100, beats = 0;   // horloge musicale commune : musiciens, chef, effets lumineux
+    bool playing = true;
     bool uiCapture = false;
 
     FreeCamera fc; fc.cam.up = {0, 1, 0}; fc.cam.projection = CAMERA_PERSPECTIVE;
@@ -355,7 +361,11 @@ int main(int argc, char** argv) {
         if (IsKeyPressed(KEY_F1)) help = !help;
         lighting.handleKeys();
         fc.update(dt, now, !uiCapture);
-        float beats = now * bpm / 60.f;
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) playing = !playing;
+        if (IsKeyPressed(KEY_EQUAL) || IsKeyPressed(KEY_KP_ADD)) bpm = std::min(200.f, bpm + 5);
+        if (IsKeyPressed(KEY_MINUS) || IsKeyPressed(KEY_KP_SUBTRACT)) bpm = std::max(40.f, bpm - 5);
+        if (playing) beats += dt * bpm / 60.f;
+        orchestra.update(beats, playing);
         lighting.update(dt, now, beats - std::floor(beats), rig);
 
         BeginDrawing();
@@ -365,17 +375,18 @@ int main(int argc, char** argv) {
         DrawMesh(hallMesh, hallMat, MatrixIdentity());
         if (fc.cam.position.y < CEIL_Y - .3f) DrawMesh(ceilMesh, hallMat, MatrixIdentity());   // vue aérienne : toit ôté
         for (int k = 0; k < 6; k++) if (!seatXf[k].empty()) DrawMeshInstanced(seatMesh, seatMat[k], seatXf[k].data(), (int)seatXf[k].size());
+        orchestra.draw(rig, fc.cam.position, shader.stat);
         lighting.drawBeams(fc.cam);   // faisceaux additifs après l'opaque
         EndMode3D();
 
         // --- HUD
-        DrawRectangle(14, 14, 430, help ? 150 : 56, Color{8, 8, 12, 190});
+        DrawRectangle(14, 14, 520, help ? 150 : 56, Color{8, 8, 12, 190});
         DrawText("Philharmonie Luxembourg - Grand Auditorium", 26, 22, 18, Color{233, 199, 123, 255});
-        DrawText(TextFormat("%i FPS  |  %i sieges  |  %s", GetFPS(), (int)seats.size(), presets[current].name), 26, 44, 14, RAYWHITE);
+        DrawText(TextFormat("%i FPS  |  %i sieges  |  %i musiciens  |  %s", GetFPS(), (int)seats.size(), orchestra.count(), presets[current].name), 26, 44, 14, RAYWHITE);
         if (help) {
             DrawText("ZQSD / WASD : se deplacer   Maj : rapide", 26, 70, 14, LIGHTGRAY);
             DrawText("Clic droit + souris : regarder   Molette : avancer", 26, 88, 14, LIGHTGRAY);
-            DrawText("Espace / C : monter / descendre", 26, 106, 14, LIGHTGRAY);
+            DrawText(TextFormat("Espace / C : monter / descendre   Entree : %s   +/- : %i bpm", playing ? "pause" : "jouer", (int)bpm), 26, 106, 14, LIGHTGRAY);
             DrawText("1-5 : Parterre Balcon Loge Chef Scene   Tab : 14 vues", 26, 124, 14, LIGHTGRAY);
             DrawText(TextFormat("F1 : aide   F12 : capture (raylib)   %i triangles fixes", hallTris), 26, 142, 14, GRAY);
         }
@@ -390,6 +401,7 @@ int main(int argc, char** argv) {
     if (bench && fpsN) printf("frames=%d avg_ms=%.2f fps=%.1f seats=%zu hall_tris=%d\n", fpsN, 1000 * fpsAcc / fpsN, fpsN / fpsAcc, seats.size(), hallTris);
 
     lighting.unload();
+    orchestra.unload();
     UnloadMesh(hallMesh); UnloadMesh(ceilMesh); UnloadMesh(seatMesh);
     MemFree(hallMat.maps); for (auto& m : seatMat) MemFree(m.maps);   // shaders partagés : libérés une seule fois ci-dessous
     shader.unload();
