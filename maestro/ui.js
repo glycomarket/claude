@@ -283,7 +283,7 @@ export function buildUI(api) {
     if (S.role === 'regie') return api.begin('regie', { twoScreens: new URLSearchParams(location.search).get('twoscreens') === '1' });
     api.begin(sMode);
   };
-  if (api.embed) { $('mModal').hidden = true; fillStart(); $('mStart').hidden = false; $('mOpen').textContent = 'Pause'; }
+  if (api.embed) { $('mModal').hidden = true; $('mOpen').textContent = 'Pause'; if (!api.scenario) { fillStart(); $('mStart').hidden = false; } }
   // ---------- langue et niveau ----------
   document.querySelectorAll('.mLang button').forEach(b => b.onclick = () => { if (b.dataset.lang !== LANG) setLang(b.dataset.lang); });
   const syncLevel = () => document.querySelectorAll('#mLevel button,#sLevel button').forEach(b => b.classList.toggle('on', b.dataset.lv === S.level));
@@ -298,11 +298,11 @@ export function buildUI(api) {
     api.begin(mode);
   };
   $('mOpen').onclick = () => { if (api.embed) { fillStart(); $('mStart').hidden = false; } else $('mModal').hidden = false; };
-  $('eProg').hidden = !!api.embed;
+  $('eProg').hidden = !!api.embed && !api.scenario;
   document.querySelectorAll('#mBeat button').forEach(b => b.onclick = () => api.toggleBeatMode(b.dataset.bm));
   $('mBeatHud').onclick = () => api.toggleBeatMode();
   $('eAgain').onclick = () => api.replay();
-  $('eProg').onclick = () => { $('mEnd').hidden = true; $('mModal').hidden = false; };
+  $('eProg').onclick = () => { if (api.scenario) return location.reload(); $('mEnd').hidden = true; $('mModal').hidden = false; };
   $('mFull').onclick = () => { try { document.documentElement.requestFullscreen(); } catch (_) { } };
   // ---------- pupitres ----------
   $('mChips').innerHTML = `<button data-msec="tutti" class="on">Tutti</button>` + SECTIONS.map(s => `<button data-msec="${s}">${SEC_NAME[s]}</button>`).join('');

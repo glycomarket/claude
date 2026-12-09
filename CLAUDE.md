@@ -21,6 +21,15 @@
   précompilation des shaders. `?nochunk=1` / `?nomerge=1` pour comparer. Moteur exposé : `window.__three`.
 - Diagnostic (`maestro/diag.js`) : carte graphique réelle (logiciel / intégrée / dédiée), touche D ou badge « Image ».
 - Répétition guidée (`maestro/rehearsal.js`, `S.rehearsal`) : gestes comptés sans lancer l'orchestre.
+- Menu scénarisé 3D (`maestro/scenario.js`, scène three r160 séparée, rendu à la demande, libérée à l'entrée) :
+  Acte I loge (rôle) → II bureau du chef (couvertures de partitions cliquables) → III miroir (battue, direction,
+  niveau, salle) → IV porte des coulisses → la salle. `?menu=classic` rend l'ancienne carte ; affiches
+  `maestro/affiche-*.jpg` (images fournies par l'utilisateur).
+- Musiciens : 5 variantes d'apparence (`maestro/variants.inline.js`, recoloration de l'atlas : cheveux / peau),
+  injectées dans `<head>` et appelées par le patch `if(!T.length)return;` ; instruments détaillés par patches
+  (chevilles, mentonnière, bouton, chevalet vernis, pavillons plus ronds, pistons de trompette).
+- Construction : `npm install` puis `npm run build` (esbuild + three 0.160.0 en devDependencies) ;
+  `MAESTRO_NODE_PATH` / `ESBUILD` permettent d'utiliser une installation ailleurs.
 - Téléphone / tablette (`js/device.js`, `?mobile=1|0`) : profil `m-mobile` — Éco à 90 % ajusté en direct, ombres
   une image sur six, MSAA 2×, plafond 30 i/s en dernier recours (`window.__fcap`), direction au doigt, interface compacte.
 

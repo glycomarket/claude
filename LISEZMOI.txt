@@ -23,6 +23,11 @@ MAESTRO (fichier principal « Maestro-Philharmonie.html » / index.html) :
   Seul en scène, la lumière se règle toute seule sur la musique (nuance, coupure, final) ;
   dès qu'un ingénieur lumière est connecté, il reprend la main.
 
+MENU EN 3D (les loges) :
+  Acte I, la loge : choisissez votre rôle. Acte II, le bureau du chef : cliquez sur la couverture
+  de la partition. Acte III, le miroir : battue, caméra ou souris, niveau. Acte IV, la porte des
+  coulisses s'ouvre : « Entrer en scène ». Ancien menu : ajoutez ?menu=classic à l'adresse.
+
 LANGUE, NIVEAU, QUALITÉ :
   Boutons FR / EN dans le menu (ou ?lang=en). Le choix est mémorisé.
   Niveau (menu, ou ?niveau=debutant|musicien|maestro) :

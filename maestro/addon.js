@@ -12,6 +12,7 @@
    ===================================================================== */
 import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, nowS, toast, on, emit, URLQ } from '../js/core.js';
 import { installRehearsal } from './rehearsal.js';
+import { startScenario } from './scenario.js';
 import { L, LANG } from '../js/i18n.js';
 import { MOBILE } from '../js/device.js';
 import { PIECES, asset } from '../js/pieces.js';
@@ -28,7 +29,9 @@ import { chunkInstances, mergeStatic, watchMerged, precompile, PERF } from './pe
 import { installAnimation } from './animate.js';
 
 const DISPLAY = URLQ.get('display');
-const EMBED = URLQ.get('embed') === '1';               // lancé depuis le site en ligne : les choix sont déjà faits                 // « console » : écran de la console lumière seule
+const EMBED = URLQ.get('embed') === '1';               // lancé depuis le site en ligne
+// menu-scénario 3D (loge → bureau → miroir → coulisses) ; ?menu=classic garde l'ancien menu « programme »
+const SCN = URLQ.get('display') !== 'console' && URLQ.get('menu') !== 'classic';
 
 window.__toastId = 'mToast'; window.__loadId = 'mLoadMsg';
 const EP = () => window.__ep;                        // moteur de la maquette (exposé par le build)
@@ -125,7 +128,7 @@ function frame(ms) {
   requestAnimationFrame(frame);
   const now = ms / 1000, dt = Math.min(.05, (ms - last) / 1000); last = ms;
   // menu plein écran ouvert : la salle derrière est floutée et immobile → le rendu 3D est mis en pause
-  const modal = !$('mModal').hidden || !$('mStart').hidden;
+  const modal = !$('mModal').hidden || !$('mStart').hidden || !!document.getElementById('mScn');
   if (modal && window.__musReady && !frame.readyT) frame.readyT = now;
   // optimisation unique, une seconde après le placement de l'orchestre : découpage des fauteuils + précompilation
   if (window.__musReady && window.__three && !frame.perfT) frame.perfT = now;
@@ -277,7 +280,8 @@ installAnimation();
 buildScore();
 S.prio = (() => { let p = URLQ.get('prio'); try { p = p || localStorage.getItem('maestro-prio'); } catch (_) { } return p === 'nette' ? 'nette' : 'fluide'; })();
 let reh = null;
-ui = buildUI({ embed: EMBED, mobile: MOBILE, setPrio: p => setPrio(p), preload: () => preloadTracking(), onPreload, rehearse: m => { begin(m); reh && reh.start(m === 'cam'); }, firstTime: () => reh && reh.firstTime(), toggleDiag: () => window.__toggleDiag && window.__toggleDiag(), startMode: URLQ.get('mode') === 'mouse' || (MOBILE && URLQ.get('mode') !== 'cam') ? 'mouse' : 'cam', begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
+const START_MODE = URLQ.get('mode') === 'mouse' || (MOBILE && URLQ.get('mode') !== 'cam') ? 'mouse' : 'cam';
+ui = buildUI({ embed: EMBED || SCN, scenario: SCN, mobile: MOBILE, setPrio: p => setPrio(p), preload: () => preloadTracking(), onPreload, rehearse: m => { begin(m); reh && reh.start(m === 'cam'); }, firstTime: () => reh && reh.firstTime(), toggleDiag: () => window.__toggleDiag && window.__toggleDiag(), startMode: URLQ.get('mode') === 'mouse' || (MOBILE && URLQ.get('mode') !== 'cam') ? 'mouse' : 'cam', begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
 reh = installRehearsal({ setSection });
 if (!S.beatMode) S.beatMode = beatModeDefault(); ui.syncBeatMode(); applyRoleUI();
 // téléphone : une petite vibration à chaque temps battu (Android)
@@ -299,7 +303,7 @@ addEventListener('keydown', e => {
   if ((e.key === 'j' || e.key === 'J') && S.started && S.role !== 'regie') { if (!e.repeat) ictus(nowS()); e.stopPropagation(); }
   if ((e.key === 't' || e.key === 'T') && S.role !== 'regie' && !e.repeat) { toggleBeatMode(); e.stopPropagation(); }
   if ((e.key === 'i' || e.key === 'I') && !e.repeat) { document.body.classList.toggle('m-hudfull'); }
-  if (e.key === 'Escape') { if (EMBED) ui.toggleStart(); else $('mModal').hidden = !$('mModal').hidden; }
+  if (e.key === 'Escape' && !document.getElementById('mScn')) { if (EMBED || SCN) ui.toggleStart(); else $('mModal').hidden = !$('mModal').hidden; }
   // chef / seul : les raccourcis de la console lumière (chiffres, espace = flash, B = noir, S = stroboscope…)
   // n'agissent pas — ils appartiennent à l'ingénieur lumière
   if (S.role !== 'regie' && DISPLAY !== 'console' && (/^Digit|^Numpad[0-9]/.test(e.code) || e.code === 'Space' || ['Enter', 'Backspace'].includes(e.key) || /^[bseglmp]$/i.test(e.key))) { e.stopImmediatePropagation(); if (e.code === 'Space') e.preventDefault(); }
@@ -319,5 +323,34 @@ function toggleBeatMode(m) {
 }
 function replay() { resetMusic(); resetScore(); S.lastIctus = nowS(); S.ignoreGap = true; S.prepT = 0; LIGHT.look = null; ui.hideEnd(); toast(L('Nouvelle prise : levée, puis attaque.', 'New take: upbeat, then downbeat.')); }
 on('ended', () => setTimeout(() => ui.showEnd(), 2200));
+/* ---------- menu-scénario ---------- */
+if (SCN) {
+  let saved = null; try { saved = JSON.parse(sessionStorage.getItem('maestro-scn') || 'null'); sessionStorage.removeItem('maestro-scn'); } catch (_) { }
+  const invited = URLQ.get('room') && (S.role === 'chef' || S.role === 'regie');
+  startScenario({
+    pieces: PIECES, current: PIECE.id, mode: START_MODE, room: URLQ.get('room') || '',
+    resumeAt: saved ? saved.step : invited ? 'miroir' : null,
+    restore: () => (saved && saved.choice) || (invited ? { role: S.role, piece: PIECE.id, mode: START_MODE, beat: S.beatMode, level: S.level, prio: S.prio, room: URLQ.get('room'), host: URLQ.get('host') === '1' } : null),
+    save: (choice, step) => { try { sessionStorage.setItem('maestro-scn', JSON.stringify({ choice: choice || null, step: step || 'loge' })); } catch (_) { } },
+    reloadPiece: id => { const u = new URL(location.href); u.searchParams.set('piece', id); location.href = u.toString(); },
+    setBeat: v => { setBeatMode(v); ui.syncBeatMode(); },
+    setLevel: v => { S.level = v; try { localStorage.setItem('maestro-level', v); } catch (_) { } },
+    setPrio: p => setPrio(p),
+    preload: () => preloadTracking(),
+    hostRoom: (role, code) => { S.role = role; return hostRoom(role, code); },
+    roomInfo: () => (NET.code ? L(`Salle ${NET.code} · `, `Room ${NET.code} · `) + (NET.conn ? L('connectée', 'connected') : L('en attente de l’autre poste', 'waiting for the other PC')) : ''),
+    ready: () => !!window.__musReady,
+    apply: c => {
+      S.role = c.role; if (c.beat) setBeatMode(c.beat); if (c.level) S.level = c.level; ui.syncBeatMode(); applyRoleUI();
+      if ((c.role === 'chef' || c.role === 'regie') && c.room && !c.host && !NET.code) joinRoom(c.role, c.room).catch(() => { });
+    },
+    begin: (c, rehearsal) => {
+      if (c.role === 'listen') { S.role = 'solo'; begin('auto'); }
+      else if (c.role === 'regie') begin('regie', { twoScreens: c.twoScreens });
+      else if (rehearsal) { begin(c.mode); reh.start(c.mode === 'cam'); }
+      else begin(c.mode);
+    }
+  });
+}
 requestAnimationFrame(frame);
 window.__maestro = { S, ictus, setSection, TRACK, begin, processResults, toggleBeatMode, replay, A };

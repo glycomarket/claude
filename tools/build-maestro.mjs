@@ -42,13 +42,29 @@ const PATCHES = [
   ['wl.uniforms.time.value=i%1e3/1e3,di.render()', 'wl.uniforms.time.value=i%1e3/1e3,Kt.shadowMap.autoUpdate=Os!=="eco",Os==="eco"&&(Kt.shadowMap.needsUpdate=(window.__sf=(window.__sf|0)+1)%(window.__shadowEvery||3)===0),di.render()'],
   // moteur exposé à la couche Maestro (diagnostic, optimisations du rendu)
   ['window.__goTo=Fo;', 'window.__goTo=Fo;window.__three={renderer:Kt,scene:cn,camera:nn,composer:di,ao:Or,bloom:oM,grade:wl,rt:rM};'],
+  // INSTRUMENTS plus détaillés (même place dans les mains, mêmes matériaux de la maquette) :
+  // cordes : contour plus fin (40 segments), table plus bombée, chevalet en érable (groupe vernis), 4 chevilles
+  // + têtes, bouton de cordier, mentonnière (violon/alto) ; cuivres et bois : pavillons et tubes plus ronds,
+  // pistons nacrés sur la trompette
+  ['function xe(D,W){let T=new Sr(ae,{depth:W,bevelEnabled:!0,bevelThickness:.006,bevelSize:.005,bevelSegments:3,curveSegments:24});', 'function xe(D,W){let T=new Sr(ae,{depth:W,bevelEnabled:!0,bevelThickness:.008,bevelSize:.006,bevelSegments:5,curveSegments:40});'],
+  ['x(.05,.012,.03,0,.17,W/2+.018,.004)]),O=I(', '...[.6,.615,.632,.648].map((y,j)=>m(i(j%2?-.03:0,y,0),i(j%2?0:.03,y,0),.0028,.0034,8)),...[.6,.615,.632,.648].map((y,j)=>v(j%2?-.034:.034,y,0,.008,.45,1.25,1,10,8)),v(0,-.004,0,.006,1,1,1,10,8),...(D<1.5?[v(.052,.042,W/2+.004,.032,1.2,.8,.32,16,10)]:[])]);T=I([T.index?T.toNonIndexed():T,(q=>q.index?q.toNonIndexed():q)(x(.052,.006,.032,0,.17,W/2+.024,.002))]);let O=I('],
+  ['m(T,T.clone().add(i(0,-.005,-.12)),.012,.062,24,!0),...k,O]),p]', 'm(T,T.clone().add(i(0,-.005,-.12)),.012,.062,44,!0),...k,...[-.02,0,.02].map(H=>v(0,1.338,-.3+H,.0115,1,.45,1,14,8)),O]),p]'],
+  ['m(T,T.clone().add(i(0,0,-.16)),.014,.1,24,!0)', 'm(T,T.clone().add(i(0,0,-.16)),.014,.1,44,!0)'],
+  ['m(k,O,.03,.15,28,!0)', 'm(k,O,.03,.15,48,!0)'],
+  ['m(W,i(.05,1.55,-.32),.12,.27,32,!0)', 'm(W,i(.05,1.55,-.32),.12,.27,56,!0)'],
+  ['m(W,W.clone().add(W.clone().sub(D).normalize().multiplyScalar(.07)),.016,.034,18,!0)', 'm(W,W.clone().add(W.clone().sub(D).normalize().multiplyScalar(.07)),.016,.034,32,!0)'],
+  // NOUVEAUX MUSICIENS : 5 apparences de plus (teint, cheveux) créées à partir des avatars chargés
+  ['if(!T.length)return;', 'if(!T.length)return;window.__mVariants&&(T=window.__mVariants(T,ut=>{typeof Ns<"u"&&Ns.patch(ut)}));'],
   ['let tt=Math.sin(D*Math.PI+H.phase*.3)*.2;', 'let tt=window.__mBow?window.__mBow(H,D):Math.sin(D*Math.PI+H.phase*.3)*.2;'],
   ['if(!mn&&vn===-2)return;', 'if(!mn&&vn===-2&&!window.__mCondLive)return;'],
   ['for(let[ue,pe]of[["r",w],["l",N]])', 'window.__mCond&&window.__mCond(g,Xe,tt,Gt,w,N,mn);for(let[ue,pe]of[["r",w],["l",N]])']
 ];
+html = html.replace('<head>', '<head><script>' + fs.readFileSync(path.join(root, 'maestro/variants.inline.js'), 'utf8').replace(/<\/script/gi, '<\\/script') + '</script>');
 for (const [a, b] of PATCHES) { if (html.split(a).length !== 2) throw new Error('Crochet introuvable : ' + a.slice(0, 40)); html = html.replace(a, b); }
 // 2) couche Maestro
-const out = await esbuild.build({ entryPoints: [path.join(root, 'maestro/addon.js')], bundle: true, format: 'esm', write: false, minify: true, target: 'es2020', loader: { '.jpg': 'dataurl' } });
+// three@0.160.0 (menu-scénario 3D) : node_modules du dépôt (npm install) ou MAESTRO_NODE_PATH
+const nodePaths = [path.join(root, 'node_modules'), process.env.MAESTRO_NODE_PATH].filter(Boolean);
+const out = await esbuild.build({ entryPoints: [path.join(root, 'maestro/addon.js')], bundle: true, format: 'esm', write: false, minify: true, target: 'es2020', loader: { '.jpg': 'dataurl' }, nodePaths });
 const code = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 // 3) musiques (et pistes séparées si présentes dans music/<id>/stems/)
 const walk = d => fs.existsSync(path.join(root, d)) ? fs.readdirSync(path.join(root, d)).flatMap(f => fs.statSync(path.join(root, d, f)).isDirectory() ? walk(`${d}/${f}`) : [`${d}/${f}`]) : [];
