@@ -22,12 +22,12 @@ function steps(cam) {
   const list = cam ? [
     { t: L('Placez-vous à 1,5-2 m : buste et bras dans le cadre', 'Stand 1.5-2 m away: chest and arms in frame'), ok: () => TRACK.pose0 && TRACK.pose0[11] && (st.seen += 1) > 20 },
     { t: L('Levez la main droite : la baguette dorée la suit', 'Raise your right hand: the golden baton follows it'), ok: () => TRACK.bat && (st.bat += 1) > 20 },
-    { t: L('Battez 4 temps réguliers (bas → rebond)', 'Beat 4 steady beats (down → bounce)'), ok: () => st.beats >= 4 },
+    { t: S.beatMode === 'mesure' ? L('Battez 4 mesures : un grand geste par mesure (bas → rebond)', 'Beat 4 bars: one big gesture per bar (down → bounce)') : L('Battez 4 temps réguliers (bas → rebond)', 'Beat 4 steady beats (down → bounce)'), ok: () => st.beats >= 4 },
     { t: L('Main gauche : montez-la (forte) puis baissez-la (piano)', 'Left hand: raise it (forte), then lower it (piano)'), ok: () => { if (TRACK.dyn != null) { st.dynLo = Math.min(st.dynLo, TRACK.dyn); st.dynHi = Math.max(st.dynHi, TRACK.dyn); } return st.dynHi - st.dynLo > .5; } },
     { t: L('Main gauche sur un côté : choisissez un pupitre', 'Left hand to one side: pick a section'), ok: () => st.secMoved },
     { t: L('Fermez le poing gauche : c’est la coupure', 'Close your left fist: that is the cut-off'), ok: () => st.fist }
   ] : [
-    { t: L('Battez 4 temps réguliers dans la zone dorée (ou touche J)', 'Beat 4 steady beats in the golden zone (or J key)'), ok: () => st.beats >= 4 },
+    { t: S.beatMode === 'mesure' ? L('Battez 4 mesures régulières dans la zone dorée (un geste par mesure, ou touche J)', 'Beat 4 steady bars in the golden zone (one gesture per bar, or J key)') : L('Battez 4 temps réguliers dans la zone dorée (ou touche J)', 'Beat 4 steady beats in the golden zone (or J key)'), ok: () => st.beats >= 4 },
     { t: L('Faites un GRAND geste : forte', 'Make a BIG gesture: forte'), ok: () => st.big },
     { t: L('Puis un petit geste : piano', 'Then a small gesture: piano'), ok: () => st.small },
     { t: L('Choisissez un pupitre (boutons en haut à droite)', 'Pick a section (buttons top right)'), ok: () => st.secMoved }

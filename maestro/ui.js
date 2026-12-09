@@ -366,6 +366,7 @@ export function buildUI(api) {
         // traînée : les 0,35 dernières secondes du geste
         const hs = S.hist; if (hs.length > 3) { g.lineCap = 'round'; for (let i = 1; i < hs.length; i++) { const a = 1 - (now - hs[i].t) / .35; if (a <= 0) continue; g.strokeStyle = `rgba(233,199,123,${a * .55})`; g.lineWidth = 1 + a * 3; g.beginPath(); g.moveTo(hs[i - 1].x * H, hs[i - 1].y * H); g.lineTo(hs[i].x * H, hs[i].y * H); g.stroke(); } }
       }
+      if (S.subFlash > .02) { g.strokeStyle = `rgba(255,248,230,${S.subFlash * .35})`; g.lineWidth = 1; g.beginPath(); g.arc(S.bx || W / 2, S.by || H * .45, 9 + (1 - S.subFlash) * 16, 0, 7); g.stroke(); }   // temps intermédiaire reconnu (à la mesure)
       if (S.flash > .02) { g.strokeStyle = `rgba(233,199,123,${S.flash})`; g.lineWidth = 1.5; g.beginPath(); g.arc(S.bx || W / 2, S.by || H * .45, 16 + (1 - S.flash) * 60, 0, 7); g.stroke(); }
       g.textAlign = 'center';
       // consigne de départ affichée tant que l'orchestre attend (et non plus 1,4 s) ; « Attaque ! » quand il part

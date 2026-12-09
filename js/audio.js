@@ -388,11 +388,41 @@ export function ictus(now) {
   if (S.cutT && nowS() - S.cutT < .7) return;        // repos après une coupure
   const gap = now - S.lastIctus, factor = ictusFactor(), nominal = barLen();
   // période réfractaire indexée sur le tempo réel : 35 % de la durée d'un geste
-  const refractory = Math.max(.11, .35 * nominal / S.rate);
+  // (à la mesure, avant le départ, la levée peut ne durer qu'un temps : réfractaire calée sur le temps)
+  const preStart = S.phase !== 'playing' && S.phase !== 'fermata';
+  const refractory = Math.max(.11, .35 * nominal / S.rate / (preStart && unitBeats() > 1 ? unitBeats() : 1));
   if (gap < refractory) return;
+  // BATTUE À LA MESURE : seul le premier temps de chaque mesure fait avancer l'orchestre. Si votre geste
+  // dessine aussi les autres temps (schéma à 3 ou 4 temps, que la webcam voit comme autant de points bas),
+  // ces temps intermédiaires sont reconnus à leur place dans la mesure et ignorés au lieu d'emballer le tempo.
+  const perBar = unitBeats() > 1 && !S.auto && !S.remote;
+  let gapUsed = gap;
+  if (perBar && S.phase === 'playing') {
+    // 1) écart depuis votre dernier premier temps (robuste même si le son a démarré en retard) ;
+    // 2) en cas de doute, position du geste dans la mesure jouée par l'orchestre
+    const n = unitBeats(), lagB = Math.max(0, nowS() - now) * S.rate * (S.corr || 1) / nominal;
+    const ph = mod1(musicPhase() - lagB), nearest = Math.round(ph * n) % n;
+    const r = gap / (nominal / Math.max(.35, S.rate));
+    // avant (n−1)/n de mesure c'est forcément un temps intermédiaire ; juste après, on regarde où en est l'orchestre
+    const hard = (n - 1) / n + .06, soft = Math.max(hard + .08, .84);
+    const isSub = r < hard || (r < soft && nearest !== 0) || (r > 1.25 && nearest !== 0 && Math.abs(r - Math.round(r)) > .18);
+    S.lastClass = { r: +r.toFixed(2), ph: +ph.toFixed(2), nearest, sub: isSub, gap: +gap.toFixed(3), exp: +(nominal / Math.max(.35, S.rate)).toFixed(3) };
+    if (isSub) {
+      const prev = S.subT, expect = nominal / Math.max(.35, S.rate); S.subT = now;
+      // deux gestes « hors du premier temps » espacés d'environ une mesure : c'est vous qui pressez → on suit
+      if (!(prev && now - prev > .62 * expect && now - prev < 1.05 * expect)) { S.subN = (S.subN || 0) + 1; S.subFlash = 1; emit('subbeat'); return; }
+      gapUsed = now - prev;
+    }
+  }
+  S.subT = 0;
+  // geste oublié : un intervalle de 2 (ou 3) gestes réguliers n'est pas un ralenti de moitié
+  if (S.phase === 'playing' && S.intervals.length) {
+    const expect = nominal / Math.max(.35, S.rate), k = Math.round(gapUsed / expect);
+    if (k >= 2 && k <= 3 && Math.abs(gapUsed / k - expect) < .18 * expect) gapUsed /= k;
+  }
   // (le premier geste après un lancement ou un changement de battue ne compte pas comme intervalle)
   const plausible = !S.ignoreGap && gap < Math.max(2.6, 3 * nominal / Math.max(.35, S.rate)); S.ignoreGap = false;
-  if (plausible) { S.intervals.push(gap); if (S.intervals.length > 4) S.intervals.shift(); } else S.intervals = [];
+  if (plausible) { S.intervals.push(gapUsed); if (S.intervals.length > 4) S.intervals.shift(); } else S.intervals = [];
   S.lastIctus = now; S.flash = 1; S.ringX = S.bx; S.ringY = S.by; S.beatN = (S.beatN || 0) + 1; emit('ictus');
   if (S.phase === 'fermata' && !S.auto && !S.remote) {
     S.phase = 'playing'; S.intervals = []; S.corr = 1; startPlaying(); emit('resume'); return;
@@ -403,7 +433,11 @@ export function ictus(now) {
   if (!playing && !S.auto && !S.remote) {
     const first = !plausible || S.intervals.length < 1;
     if (first && lvl().upbeat) { S.prep = now; emit('prep'); return; }
-    S.targetRate = S.rate = first ? (S.phase === 'idle' ? 1 : S.rate || 1) : clamp(nominal / gap, RATE_MIN, RATE_MAX);
+    // à la mesure, la levée peut durer une mesure (battue « à un ») ou un seul temps (le dernier temps du
+    // schéma, comme un chef qui prépare son premier temps) : on reconnaît les deux
+    let prepGap = gap;
+    if (perBar && !first && gap < nominal / Math.sqrt(unitBeats())) { prepGap = gap * unitBeats(); S.intervals[S.intervals.length - 1] = prepGap; }
+    S.targetRate = S.rate = first ? (S.phase === 'idle' ? 1 : S.rate || 1) : clamp(nominal / prepGap, RATE_MIN, RATE_MAX);
     // l'orchestre attaque SUR un temps : premier temps du morceau au départ, temps le plus proche après une coupure
     if (A.meta && A.meta.beats) {
       const bi = S.phase === 'idle' ? alignedBeat(0, 'first') : Math.max(0, alignedBeat(beatIndex(S.musicClock), 'round'));
@@ -439,7 +473,9 @@ export function ictus(now) {
 export function tempoStep(dt, now) {
   let mul = 1;
   if (S.phase === 'playing' && !S.auto && !S.remote && !(S.mode === 'camera' && S.batLost)) {
-    const lim = Math.max(1.6, lvl().hold * barLen() / S.rate);
+    // à la mesure, un geste oublié (une mesure sans battue) ne doit jamais arrêter l'orchestre
+    const hold = unitBeats() > 1 ? Math.max(lvl().hold, 2.6) : lvl().hold;
+    const lim = Math.max(1.6, hold * barLen() / S.rate);
     if (now - S.lastIctus > lim) { S.phase = 'fermata'; S.fermataStart = now; }
   }
   let fadeT = S.phase === 'playing' ? 1 : 0;

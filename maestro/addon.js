@@ -26,7 +26,7 @@ import { NET, hostRoom, joinRoom, send, onNet, keepAwake, compressPhoto } from '
 import { buildUI, $ } from './ui.js';
 import { translateMaquette } from './i18n-maquette.js';
 import { installDiag } from './diag.js';
-import { chunkInstances, mergeStatic, watchMerged, precompile, PERF } from './perf.js';
+import { chunkInstances, mergeStatic, watchMerged, precompile, seatLOD, updateLOD, PERF } from './perf.js';
 import { installAnimation } from './animate.js';
 
 const DISPLAY = URLQ.get('display');
@@ -136,10 +136,11 @@ function frame(ms) {
   if (frame.perfT && !frame.perfDone && now - frame.perfT > 1) {
     frame.perfDone = true;
     try { dressSheets(window.__three.scene, window.__three.renderer); } catch (_) { }
-    if (URLQ.get('nochunk') !== '1') { const T3 = window.__three; chunkInstances(T3.scene); if (URLQ.get('nomerge') !== '1') mergeStatic(T3.scene); precompile(T3.renderer, T3.scene, T3.camera).then(() => window.__render && window.__render()); window.__perf = PERF; }
+    if (URLQ.get('nochunk') !== '1') { const T3 = window.__three; chunkInstances(T3.scene); if (URLQ.get('nomerge') !== '1') mergeStatic(T3.scene); seatLOD(T3.scene); precompile(T3.renderer, T3.scene, T3.camera).then(() => window.__render && window.__render()); window.__perf = PERF; }
   }
   window.__pause3d = modal && frame.readyT && now - frame.readyT > 1.5;
   if (frame.perfDone && now - (frame.watchT || 0) > 1) { frame.watchT = now; watchMerged(); }
+  if (frame.perfDone && window.__three) updateLOD(window.__three.camera);   // fauteuils lointains simplifiés
   if (!S.started) { if (S.mode === 'camera' && window.__render) window.__render(); ui.draw(now); return; }
   tempoStep(dt, now);
   if (S.phase === 'playing' || S.phase === 'fermata') { readBands(); const b = currentBPM(); if (S.phase === 'playing' && !S.auto) { S.bpmMin = Math.min(S.bpmMin ?? 999, b); S.bpmMax = Math.max(S.bpmMax ?? 0, b); S.dbMin = Math.min(S.dbMin, S.db); S.dbMax = Math.max(S.dbMax, S.db); } }
@@ -148,9 +149,9 @@ function frame(ms) {
   if (S.mode !== 'camera' && S.hist.length > 2 && S.phase === 'playing' && !S.auto) { let y0 = 9, y1 = -9; for (const p of S.hist) { y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); } S.dbTarget = lerp(-18, 3, clamp((y1 - y0 - .05) / .55, 0, 1)); }
   if (now < S.railHold) S.dbTarget = S.railDb;     // main gauche sortie du cadre : la nuance reste où elle était
   const tgt = now < S.railHold ? S.railDb : S.dbTarget; S.db += (tgt - S.db) * clamp(dt * 1.6, 0, 1);
-  S.flash = Math.max(0, S.flash - dt * 2.8);
+  S.flash = Math.max(0, S.flash - dt * 2.8); S.subFlash = Math.max(0, (S.subFlash || 0) - dt * 4);
   driveHall(ms);
-  window.__mCondLive = S.mode === 'camera';
+  window.__mCondLive = S.started;   // le chef réagit aussi hors concert (attention, levée, coupure, salut)
   if (S.mode === 'camera' && window.__render) window.__render();
   ui.draw(now);
 }
@@ -160,8 +161,14 @@ function driveHall(ms) {
   const B = beatIndex(heardClock()) - (PIECE.downbeat || 0);
   const playing = S.phase === 'playing' || S.phase === 'fermata';
   const bpm = clamp(currentBPM() || 60, 40, 200);
+  // horloge VISUELLE : avance au tempo et rattrape la musique en douceur (≈ 0,25 s) au lieu de sauter
+  // quand l'orchestre se recale sur la battue (correction de phase, lecteur audio mis à jour par paquets)
+  const V = driveHall.v || (driveHall.v = { b: null, t: 0 }), dtv = V.t ? Math.min(.1, (ms - V.t) / 1000) : 0; V.t = ms;
+  if (V.b === null || !playing || Math.abs(B - V.b) > 1.2) V.b = B;
+  else V.b += Math.max(0, dtv * bpm / 60 + (B - V.b) * Math.min(1, dtv * 4));
+  window.__vb = V.b;
   // horloge des temps de la maquette calée sur la vraie musique : bras du chef et des musiciens au tempo
-  ep.beat.live = playing; ep.beat.bpm = bpm; ep.beat.beat0 = ms - B * 6e4 / bpm;
+  ep.beat.live = playing; ep.beat.bpm = bpm; ep.beat.beat0 = ms - V.b * 6e4 / bpm;
   if (ms - (driveHall.t || 0) > 200) { driveHall.t = ms; const el = document.getElementById('bpm'); if (el) el.textContent = Math.round(bpm); const lv = document.getElementById('live'); if (lv) lv.setAttribute('aria-pressed', playing); }
   // le mini-jeu de « cues » de la maquette (« Chef — Cutoff ! ») est réservé à la régie lumière
   if (S.role !== 'regie') { ep.beat.nextCueBeat = 1e12; if (ep.beat.cue) ep.beat.cue = null; }
@@ -327,6 +334,8 @@ function toggleBeatMode(m) {
 }
 function replay() { resetMusic(); resetScore(); S.lastIctus = nowS(); S.ignoreGap = true; S.prepT = 0; LIGHT.look = null; ui.hideEnd(); toast(L('Nouvelle prise : levée, puis attaque.', 'New take: upbeat, then downbeat.')); }
 on('ended', () => setTimeout(() => ui.showEnd(), 2200));
+// à la mesure : si le geste dessine aussi les autres temps, on l'explique une fois (ils sont reconnus et ignorés)
+on('subbeat', () => { if ((S.subN || 0) === 6 && !S.subTold) { S.subTold = true; toast(L(`À la mesure, seul le premier temps compte : vos temps 2${meter() > 3 ? ', 3 et 4' : ' et 3'} sont reconnus et ignorés.`, `Conducting in bars, only the downbeat counts: your beats 2${meter() > 3 ? ', 3 and 4' : ' and 3'} are recognised and ignored.`), 5000, 0); } });
 /* ---------- menu-scénario ---------- */
 if (SCN) {
   let saved = null; try { saved = JSON.parse(sessionStorage.getItem('maestro-scn') || 'null'); sessionStorage.removeItem('maestro-scn'); } catch (_) { }

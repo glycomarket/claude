@@ -30,6 +30,14 @@
   fusionnées par matériau, textures peintes sur canvas (couleur + normal + métal/rugosité pour les couvertures gaufrées),
   2 ombres recalculées seulement quand un objet bouge. Les partitions sont des livres reliés qui s'ouvrent au choix.
   Clavier du menu : Entrée / Échap / ← → (routées par `window.__scnKey` depuis `addon.js`).
+- Battue à la mesure (`js/audio.js`, `ictus`) : seul le 1er temps compte ; les temps intermédiaires du schéma (vus par la
+  webcam) sont reconnus par l'écart depuis le dernier 1er temps (< (n−1)/n mesure) puis par la position dans la mesure, et
+  ignorés (`S.subN`, évènement `subbeat`) ; levée d'un temps ou d'une mesure acceptée ; geste oublié = intervalle divisé
+  (jamais un demi-tempo) ; à la mesure le point d'orgue n'arrive qu'après 2,6 mesures sans geste. Simulateur : voir historique.
+- Fluidité : horloge visuelle lissée (`window.__vb`, addon.js) pour musiciens et chef ; fauteuils lointains simplifiés
+  (`seatLOD`/`updateLOD` dans `maestro/perf.js`, ≈ 100 triangles au lieu de 2 650 ; bascule 18/12/9/7 m selon la qualité ;
+  `?nolod=1` pour comparer). Chef (`maestro/animate.js`) : battue selon la mesure (2/3/4, « à un » en battue à la mesure),
+  main gauche expressive, attention / levée / point d'orgue / coupure / salut. `window.__three.controls` exposé.
 - Pupitres de l'orchestre (`maestro/sheets.js`) : double page gravée sur la feuille instanciée de la maquette.
 - Musiciens : 5 variantes d'apparence (`maestro/variants.inline.js`, recoloration de l'atlas : cheveux / peau),
   injectées dans `<head>` et appelées par le patch `if(!T.length)return;` ; instruments détaillés par patches

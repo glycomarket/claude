@@ -41,7 +41,7 @@ const PATCHES = [
   ['!(Gn<=0)&&(Gn--,', '!(Gn<=0||window.__pause3d||window.__fcap&&i-(window.__lr||0)<window.__fcap)&&(window.__lr=i,Gn--,'],
   ['wl.uniforms.time.value=i%1e3/1e3,di.render()', 'wl.uniforms.time.value=i%1e3/1e3,Kt.shadowMap.autoUpdate=Os!=="eco",Os==="eco"&&(Kt.shadowMap.needsUpdate=(window.__sf=(window.__sf|0)+1)%(window.__shadowEvery||3)===0),di.render()'],
   // moteur exposé à la couche Maestro (diagnostic, optimisations du rendu)
-  ['window.__goTo=Fo;', 'window.__goTo=Fo;window.__three={renderer:Kt,scene:cn,camera:nn,composer:di,ao:Or,bloom:oM,grade:wl,rt:rM};'],
+  ['window.__goTo=Fo;', 'window.__goTo=Fo;window.__three={renderer:Kt,scene:cn,camera:nn,controls:Wn,composer:di,ao:Or,bloom:oM,grade:wl,rt:rM};'],
   // INSTRUMENTS plus détaillés (même place dans les mains, mêmes matériaux de la maquette) :
   // cordes : contour plus fin (40 segments), table plus bombée, chevalet en érable (groupe vernis), 4 chevilles
   // + têtes, bouton de cordier, mentonnière (violon/alto) ; cuivres et bois : pavillons et tubes plus ronds,
