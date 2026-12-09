@@ -121,6 +121,14 @@ class OneEuro {
 // baguette : coupure basse plus haute et bêta fort → quasi aucun retard dès que la main bouge
 const fbx = new OneEuro(2.6, 3.2), fby = new OneEuro(2.6, 3.2), fdyn = new OneEuro(.8, .3), fcur = new OneEuro(1, .5);
 
+// Préchargement : la détection (MediaPipe + modèles, ~15 Mo) se charge pendant que le joueur regarde la
+// carte de départ — au clic sur « Lever la baguette », elle est déjà prête (plus d'attente de 10 à 45 s)
+export function preloadTracking() {
+  if (!T.workerP) { T.preState = 'loading'; T.workerP = startWorker().then(w => { T.preState = w ? 'ready' : 'fail'; emitPre(); return w; }); emitPre(); }
+  return T.workerP;
+}
+let preCb = null; const emitPre = () => preCb && preCb(T.preState);
+export const onPreload = fn => { preCb = fn; };
 export async function startCamera() {
   if (S.mode === 'camera') { stopCamera(); return; }
   $('bCam').textContent = L('Ouverture de la caméra…', 'Opening camera…');
@@ -133,8 +141,8 @@ export async function startCamera() {
   }
   T.video = document.createElement('video'); T.video.playsInline = true; T.video.muted = true; T.video.srcObject = T.stream;
   await T.video.play();
-  toast(L('Chargement de la détection des mains et du corps…', 'Loading hand and body tracking…'), 4000);
-  T.worker = await startWorker();
+  if (T.preState !== 'ready') toast(L('Chargement de la détection des mains et du corps…', 'Loading hand and body tracking…'), 4000);
+  T.worker = await preloadTracking();
   if (T.worker) { cameraOn(); loopWorker(); return; }
   try {
     const V = await import(`${MP}/vision_bundle.mjs`);
@@ -172,7 +180,7 @@ function loopWorker(now, meta) {
 }
 export function stopCamera() {
   T.running = false;
-  if (T.worker) { try { T.worker.terminate(); } catch (_) { } T.worker = null; }
+  if (T.worker) { try { T.worker.terminate(); } catch (_) { } T.worker = null; T.workerP = null; T.preState = null; }
   if (T.stream) T.stream.getTracks().forEach(t => t.stop());
   T.stream = null; T.hands = null; T.pose = null; S.mode = 'touch'; $('cam').classList.remove('on'); $('bCam').textContent = L('Démarrer la caméra', 'Start camera');
 }

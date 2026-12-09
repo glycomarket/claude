@@ -63,7 +63,27 @@ const listeners = {};
 export const on = (ev, fn) => (listeners[ev] = listeners[ev] || []).push(fn);
 export const emit = (ev, ...a) => (listeners[ev] || []).forEach(fn => fn(...a));
 
-export function toast(msg, ms = 4200) {
-  const t = $(window.__toastId || 'toast'); if (!t) return; t.textContent = msg; t.classList.add('on');
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), ms);
+// Messages : une seule bulle, mais une FILE — un message n'en écrase plus un autre affiché depuis moins
+// d'une seconde et demie, et un conseil (priorité 0) ne recouvre jamais un avertissement (priorité ≥ 1)
+const TQ = { cur: null, shownAt: 0, until: 0, q: [] };
+export function toast(msg, ms = 4200, prio = 1) {
+  const t = $(window.__toastId || 'toast'); if (!t) return;
+  const now = performance.now(), busy = TQ.cur && now < TQ.until;
+  if (busy && TQ.cur.msg === msg) return;
+  if (busy && (TQ.cur.prio > prio || now - TQ.shownAt < 1500)) {
+    if (!TQ.q.some(m => m.msg === msg)) { TQ.q.push({ msg, ms, prio }); TQ.q.sort((a, b) => b.prio - a.prio); TQ.q.length = Math.min(TQ.q.length, 3); }
+    clearTimeout(toast._n); toast._n = setTimeout(nextToast, Math.max(0, Math.min(TQ.until, TQ.shownAt + 1500) - now) + 50);
+    return;
+  }
+  showToast(t, { msg, ms, prio });
+}
+function showToast(t, m) {
+  t.textContent = m.msg; t.classList.add('on');
+  TQ.cur = m; TQ.shownAt = performance.now(); TQ.until = TQ.shownAt + m.ms;
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.classList.remove('on'); TQ.cur = null; nextToast(); }, m.ms);
+}
+function nextToast() {
+  const t = $(window.__toastId || 'toast'); if (!t || !TQ.q.length) return;
+  if (TQ.cur && performance.now() < TQ.until && TQ.cur.prio > TQ.q[0].prio) return;
+  showToast(t, TQ.q.shift());
 }

@@ -10,19 +10,21 @@
    - À deux PC (PeerJS) : chef ↔ ingénieur lumière ; la console DMX de la maquette
      (BroadcastChannel « philharmonie-dmx ») est relayée telle quelle sur le réseau.
    ===================================================================== */
-import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, nowS, toast, on, URLQ } from '../js/core.js';
+import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, nowS, toast, on, emit, URLQ } from '../js/core.js';
+import { installRehearsal } from './rehearsal.js';
 import { L, LANG } from '../js/i18n.js';
 import { MOBILE } from '../js/device.js';
 import { PIECES, asset } from '../js/pieces.js';
 import { heardClock } from '../js/audio.js';
 import { A, initAudio, loadMix, loadStems, startPlaying, aPause, ictus, tempoStep, beatIndex, currentBPM, resetMusic, resetScore, applySection, buildScore, musicPhase, meter, barLen, readBands, setBeatMode, beatModeDefault } from '../js/audio.js';
 import { lightsStep, lightsActive, LIGHT } from './lights.js';
-import { startCamera, stopCamera, TRACK, onCameraSection, onCameraCutoff, drawCameraHUD, processResults } from '../js/tracking.js';
+import { startCamera, stopCamera, preloadTracking, onPreload, TRACK, onCameraSection, onCameraCutoff, drawCameraHUD, processResults } from '../js/tracking.js';
 import { cutoff } from '../js/audio.js';
 import { NET, hostRoom, joinRoom, send, onNet, keepAwake, compressPhoto } from '../js/network.js';
 import { buildUI, $ } from './ui.js';
 import { translateMaquette } from './i18n-maquette.js';
 import { installDiag } from './diag.js';
+import { chunkInstances, mergeStatic, watchMerged, precompile, PERF } from './perf.js';
 import { installAnimation } from './animate.js';
 
 const DISPLAY = URLQ.get('display');
@@ -65,6 +67,7 @@ function begin(kind, opts = {}) {
   else if (kind === 'cam') { if (S.mode !== 'camera' && !TRACK.starting) { TRACK.starting = true; startCamera().finally(() => { TRACK.starting = false; }); } }   // (jamais d'arrêt par un second clic)
   else if (kind === 'mouse') { toast(L(`Battez dans la zone dorée (ou touche J), ${S.beatMode === 'mesure' ? 'un geste par mesure' : 'un geste par temps'} (T pour changer)${S.level === 'debutant' ? ' : l’orchestre part dès le premier geste.' : ' : un premier geste de levée, l’orchestre attaque au suivant.'}`, `Beat in the golden zone (or J key), ${S.beatMode === 'mesure' ? 'one gesture per bar' : 'one gesture per beat'} (T to switch)${S.level === 'debutant' ? ': the orchestra starts on your first gesture.' : ': a first upbeat gesture, the orchestra comes in on the next.'}`), 6500); }
   else if (S.role === 'regie') {
+    ui.regieGuide && ui.regieGuide();
     if (opts.twoScreens) openConsoleScreen();
     else toast(L('Régie lumière : la musique suit le chef d’orchestre. Votre console est en bas de l’écran.', 'Lighting desk: the music follows the conductor. Your console is at the bottom of the screen.'), 6000);
   }
@@ -124,7 +127,14 @@ function frame(ms) {
   // menu plein écran ouvert : la salle derrière est floutée et immobile → le rendu 3D est mis en pause
   const modal = !$('mModal').hidden || !$('mStart').hidden;
   if (modal && window.__musReady && !frame.readyT) frame.readyT = now;
+  // optimisation unique, une seconde après le placement de l'orchestre : découpage des fauteuils + précompilation
+  if (window.__musReady && window.__three && !frame.perfT) frame.perfT = now;
+  if (frame.perfT && !frame.perfDone && now - frame.perfT > 1) {
+    frame.perfDone = true;
+    if (URLQ.get('nochunk') !== '1') { const T3 = window.__three; chunkInstances(T3.scene); if (URLQ.get('nomerge') !== '1') mergeStatic(T3.scene); precompile(T3.renderer, T3.scene, T3.camera).then(() => window.__render && window.__render()); window.__perf = PERF; }
+  }
   window.__pause3d = modal && frame.readyT && now - frame.readyT > 1.5;
+  if (frame.perfDone && now - (frame.watchT || 0) > 1) { frame.watchT = now; watchMerged(); }
   if (!S.started) { if (S.mode === 'camera' && window.__render) window.__render(); ui.draw(now); return; }
   tempoStep(dt, now);
   if (S.phase === 'playing' || S.phase === 'fermata') { readBands(); const b = currentBPM(); if (S.phase === 'playing' && !S.auto) { S.bpmMin = Math.min(S.bpmMin ?? 999, b); S.bpmMax = Math.max(S.bpmMax ?? 0, b); S.dbMin = Math.min(S.dbMin, S.db); S.dbMax = Math.max(S.dbMax, S.db); } }
@@ -212,7 +222,7 @@ export function setSection(sec) {
   broadcast(true);
 }
 onCameraSection(setSection);
-onCameraCutoff(() => { cutoff(); broadcast(true); });
+onCameraCutoff(() => { emit('fist'); cutoff(); broadcast(true); });
 
 /* ---------- réseau : chef ↔ régie, et relais de la console DMX de la maquette ---------- */
 let lastSent = 0;
@@ -266,8 +276,12 @@ onNet('open', () => { if (S.role === 'regie') bc && bc.postMessage({ t: 'hello',
 installAnimation();
 buildScore();
 S.prio = (() => { let p = URLQ.get('prio'); try { p = p || localStorage.getItem('maestro-prio'); } catch (_) { } return p === 'nette' ? 'nette' : 'fluide'; })();
-ui = buildUI({ embed: EMBED, mobile: MOBILE, setPrio: p => setPrio(p), startMode: URLQ.get('mode') === 'mouse' || (MOBILE && URLQ.get('mode') !== 'cam') ? 'mouse' : 'cam', begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
+let reh = null;
+ui = buildUI({ embed: EMBED, mobile: MOBILE, setPrio: p => setPrio(p), preload: () => preloadTracking(), onPreload, rehearse: m => { begin(m); reh && reh.start(m === 'cam'); }, firstTime: () => reh && reh.firstTime(), toggleDiag: () => window.__toggleDiag && window.__toggleDiag(), startMode: URLQ.get('mode') === 'mouse' || (MOBILE && URLQ.get('mode') !== 'cam') ? 'mouse' : 'cam', begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
+reh = installRehearsal({ setSection });
 if (!S.beatMode) S.beatMode = beatModeDefault(); ui.syncBeatMode(); applyRoleUI();
+// téléphone : une petite vibration à chaque temps battu (Android)
+on('ictus', () => { if (MOBILE && navigator.vibrate) try { navigator.vibrate(12); } catch (_) { } });
 translateMaquette();
 const GPU = DISPLAY === 'console' ? { kind: 'inconnue' } : installDiag();
 // la maquette s'ouvre en « Ultra 4K » (jusqu'à 3× la définition de l'écran) : « Haute » dès le chargement
@@ -278,12 +292,13 @@ if (MOBILE) {
   window.__ecoMax = Math.min(3, devicePixelRatio || 1); window.__ecoScale = Math.min(1, 1.25 / window.__ecoMax);
   applyPrio();
 }
-if (DISPLAY !== 'console' && !URLQ.get('q')) { try { window.__q && window.__q(MOBILE || GPU.kind === 'logiciel' ? 'eco' : GPU.kind === 'integree' ? 'fluide' : 'haute'); } catch (_) { } }
+if (DISPLAY !== 'console') { const fq = URLQ.get('q'); try { window.__q && window.__q(QL.includes(fq) ? fq : MOBILE || GPU.kind === 'logiciel' ? 'eco' : GPU.kind === 'integree' ? 'fluide' : 'haute'); } catch (_) { } }
 if (URLQ.get('room') && S.role !== 'solo') (URLQ.get('host') === '1' ? hostRoom : joinRoom)(S.role, URLQ.get('room')).catch(() => { });
 addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
   if ((e.key === 'j' || e.key === 'J') && S.started && S.role !== 'regie') { if (!e.repeat) ictus(nowS()); e.stopPropagation(); }
   if ((e.key === 't' || e.key === 'T') && S.role !== 'regie' && !e.repeat) { toggleBeatMode(); e.stopPropagation(); }
+  if ((e.key === 'i' || e.key === 'I') && !e.repeat) { document.body.classList.toggle('m-hudfull'); }
   if (e.key === 'Escape') { if (EMBED) ui.toggleStart(); else $('mModal').hidden = !$('mModal').hidden; }
   // chef / seul : les raccourcis de la console lumière (chiffres, espace = flash, B = noir, S = stroboscope…)
   // n'agissent pas — ils appartiennent à l'ingénieur lumière

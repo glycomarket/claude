@@ -15,6 +15,12 @@
   `battue=temps|mesure`, `niveau=debutant|musicien|maestro`, `lang`, `room`/`host`, `twoscreens`, `display=console`, `q`.
 - Qualité : 4 niveaux (`ultra`, `haute`, `fluide`, `eco`) ; `eco` = définition dynamique (`window.__ecoScale`)
   + netteté dans la passe finale ; gouverneur d'images dans `maestro/addon.js`.
+- Rendu (`maestro/perf.js`, une seconde après le placement de l'orchestre) : découpage spatial des grands groupes
+  d'instances (fauteuils : 5 M des 6,8 M de triangles) en blocs 12×10×12 m pour l'élimination hors champ ; fusion du
+  décor fixe par matériau et zone de 16 m (garde-fou : défusion si une pièce bouge ou si un parent est masqué) ;
+  précompilation des shaders. `?nochunk=1` / `?nomerge=1` pour comparer. Moteur exposé : `window.__three`.
+- Diagnostic (`maestro/diag.js`) : carte graphique réelle (logiciel / intégrée / dédiée), touche D ou badge « Image ».
+- Répétition guidée (`maestro/rehearsal.js`, `S.rehearsal`) : gestes comptés sans lancer l'orchestre.
 - Téléphone / tablette (`js/device.js`, `?mobile=1|0`) : profil `m-mobile` — Éco à 90 % ajusté en direct, ombres
   une image sur six, MSAA 2×, plafond 30 i/s en dernier recours (`window.__fcap`), direction au doigt, interface compacte.
 

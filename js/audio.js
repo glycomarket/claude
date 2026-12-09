@@ -383,6 +383,8 @@ export function startPlaying() {
 
 export function ictus(now) {
   if (S.phase === 'finished' || !S.started) return;
+  // répétition guidée : les gestes sont comptés, l'orchestre ne démarre pas
+  if (S.rehearsal) { if (now - (S.rLast || 0) < .2) return; S.rLast = now; S.flash = 1; S.ringX = S.bx; S.ringY = S.by; emit('ictus'); emit('rbeat'); return; }
   if (S.cutT && nowS() - S.cutT < .7) return;        // repos après une coupure
   const gap = now - S.lastIctus, factor = ictusFactor(), nominal = barLen();
   // période réfractaire indexée sur le tempo réel : 35 % de la durée d'un geste

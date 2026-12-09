@@ -47,10 +47,10 @@ export function installDiag(GOVREF) {
   if (G.kind === 'logiciel') {
     window.__ecoScale = Math.min(window.__ecoScale || .8, .6);
     setTimeout(() => toast(L('Votre navigateur dessine SANS la carte graphique (accélération matérielle désactivée) : c’est pour cela que l’image est pauvre et saccadée. Chrome/Edge : Paramètres › Système › « Utiliser l’accélération graphique » → activer, puis relancer le navigateur.',
-      'Your browser is drawing WITHOUT the graphics card (hardware acceleration off): that is why the picture is poor and choppy. Chrome/Edge: Settings › System › “Use graphics acceleration” → on, then restart the browser.'), 15000), 1500);
+      'Your browser is drawing WITHOUT the graphics card (hardware acceleration off): that is why the picture is poor and choppy. Chrome/Edge: Settings › System › “Use graphics acceleration” → on, then restart the browser.'), 15000, 3), 1500);
   } else if (G.kind === 'integree' && !MOBILE && !told && /Intel|UHD|Iris|HD Graphics/i.test(G.name)) {
     setTimeout(() => toast(L('Le navigateur utilise la puce graphique intégrée (' + G.name.replace(/ANGLE \(|\)$/g, '') + '). Si votre PC a aussi une carte NVIDIA ou AMD : Windows › Paramètres › Affichage › Graphiques › Chrome/Edge → « Hautes performances », puis relancez.',
-      'The browser is using integrated graphics (' + G.name.replace(/ANGLE \(|\)$/g, '') + '). If your PC also has an NVIDIA or AMD card: Windows › Settings › Display › Graphics › Chrome/Edge → “High performance”, then restart.'), 12000), 1500);
+      'The browser is using integrated graphics (' + G.name.replace(/ANGLE \(|\)$/g, '') + '). If your PC also has an NVIDIA or AMD card: Windows › Settings › Display › Graphics › Chrome/Edge → “High performance”, then restart.'), 12000, 2), 1500);
     try { localStorage.setItem('maestro-gpu-told', G.name); } catch (_) { }
   }
   // panneau de mesures (touche D, ou ?diag=1)
@@ -78,6 +78,7 @@ export function installDiag(GOVREF) {
     worst = 0;
   };
   requestAnimationFrame(tick);
+  window.__toggleDiag = () => { box.hidden = !box.hidden; };
   addEventListener('keydown', e => { if ((e.key === 'd' || e.key === 'D') && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.repeat) box.hidden = !box.hidden; });
   return G;
 }

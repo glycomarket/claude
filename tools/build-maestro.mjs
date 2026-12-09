@@ -34,12 +34,14 @@ const PATCHES = [
   ['uniform sampler2D tDiffuse; uniform float time; uniform float grain;', 'uniform sampler2D tDiffuse; uniform float time; uniform float grain; uniform float sharp;'],
   ['vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);',
    'vec3 c = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);\n      if (sharp > 0.0) { vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0)); vec3 nb = 0.25 * (texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb); vec3 dlt = c - nb; float amt = sharp * (1.0 - smoothstep(0.08, 0.35, max(max(abs(dlt.r), abs(dlt.g)), abs(dlt.b)))); c = clamp(c + dlt * amt * 2.0, 0.0, 1.0); }'],
-  ['function Fs(i){Os=i;let e=sM[i],t=e.pr();', 'function Fs(i){Os=i;window.__qLevel=i;let e=sM[i],t=e.pr();wl.uniforms.sharp&&(wl.uniforms.sharp.value=(e.sharp||0)*(window.__sharpOff?0:1)*(t<devicePixelRatio*.95?1:.35));'],
+  ['function Fs(i){Os=i;let e=sM[i],t=e.pr();', 'function Fs(i){Os=i;window.__qLevel=i;let e=sM[i],t=e.pr();try{Or.updateGtaoMaterial({samples:i==="ultra"?16:8}),Or.updatePdMaterial({samples:i==="ultra"?16:8})}catch(_){}wl.uniforms.sharp&&(wl.uniforms.sharp.value=(e.sharp||0)*(window.__sharpOff?0:1)*(t<devicePixelRatio*.95?1:.35));'],
   ['document.getElementById("qual").textContent=e.label', 'document.getElementById("qual").textContent=window.__qLabel?window.__qLabel(i,e.label):e.label'],
   ['++El>25&&Os!=="fluide"&&', '++El>25&&Os!=="eco"&&'],
   ['Fs(Al[(Al.indexOf(Os)+1)%3])', 'Fs(Al[(Al.indexOf(Os)+1)%4])'],
   ['!(Gn<=0)&&(Gn--,', '!(Gn<=0||window.__pause3d||window.__fcap&&i-(window.__lr||0)<window.__fcap)&&(window.__lr=i,Gn--,'],
   ['wl.uniforms.time.value=i%1e3/1e3,di.render()', 'wl.uniforms.time.value=i%1e3/1e3,Kt.shadowMap.autoUpdate=Os!=="eco",Os==="eco"&&(Kt.shadowMap.needsUpdate=(window.__sf=(window.__sf|0)+1)%(window.__shadowEvery||3)===0),di.render()'],
+  // moteur exposé à la couche Maestro (diagnostic, optimisations du rendu)
+  ['window.__goTo=Fo;', 'window.__goTo=Fo;window.__three={renderer:Kt,scene:cn,camera:nn,composer:di,ao:Or,bloom:oM,grade:wl,rt:rM};'],
   ['let tt=Math.sin(D*Math.PI+H.phase*.3)*.2;', 'let tt=window.__mBow?window.__mBow(H,D):Math.sin(D*Math.PI+H.phase*.3)*.2;'],
   ['if(!mn&&vn===-2)return;', 'if(!mn&&vn===-2&&!window.__mCondLive)return;'],
   ['for(let[ue,pe]of[["r",w],["l",N]])', 'window.__mCond&&window.__mCond(g,Xe,tt,Gt,w,N,mn);for(let[ue,pe]of[["r",w],["l",N]])']
