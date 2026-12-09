@@ -1,15 +1,18 @@
 // main.cpp — Philharmonie Luxembourg · Grand Auditorium (portage natif C++17 / Raylib 5.x)
 // ÉTAPE 1 : fenêtre, caméra libre + préréglages, architecture de la salle, ~1 900 sièges instanciés.
+// ÉTAPE 2 : projecteurs DMX, faisceaux volumétriques additifs, gobos, brume, console à l'écran (lighting.*).
 //
 // Commandes : ZQSD / WASD = se déplacer · clic droit maintenu + souris = regarder · Espace / C = monter / descendre
 //             Maj = rapide · molette = avancer · 1-5 = préréglages (Parterre, Balcon, Loge, Chef, Scène)
 //             Tab / Maj+Tab = tous les préréglages du HTML · F1 = aide · F12 = capture
-// Options (tests) : --preset <id> --shot <fichier.png> --frames <n> --bench
+//             Console : 6-0 palettes · F3-F10 mémoires · B noir · X strobe · P pulse · F flash · G gobo · M mouvement · F2 console
+// Options (tests) : --preset <id> --cue <0-7> --shot <fichier.png> --frames <n> --bench
 #include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
 #include "scene_data.hpp"
 #include "render_utils.hpp"
+#include "lighting.hpp"
 #include <vector>
 #include <string>
 #include <cstdio>
@@ -252,7 +255,7 @@ struct FreeCamera {
         ctrl.y = std::min(CEIL_Y - 5, std::max(fromP.y, toP.y) + dist * .12f);
         dur = std::max(1.8f, .9f + dist * .045f); t0 = now; moving = true;
     }
-    void update(float dt, float now) {
+    void update(float dt, float now, bool mouseFree = true) {
         if (moving) {
             float k = std::min(1.f, (now - t0) / dur), e = k < .5f ? 4 * k * k * k : 1 - std::pow(-2 * k + 2, 3.f) / 2;
             float u = 1 - e;
@@ -261,7 +264,7 @@ struct FreeCamera {
             if (k >= 1) { moving = false; lookAtTarget(); }
         }
         // souris : regard libre avec le clic droit
-        bool look = IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
+        bool look = mouseFree && IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
         Vector2 md = GetMouseDelta();
         if (look && (md.x != 0 || md.y != 0)) { if (moving) { moving = false; lookAtTarget(); } yaw -= md.x * .0035f; pitch = Clamp(pitch - md.y * .0035f, -1.45f, 1.45f); }
         // clavier : ZQSD (AZERTY) ou WASD (QWERTY) — les deux sont acceptés
@@ -274,7 +277,7 @@ struct FreeCamera {
         if (IsKeyDown(KEY_A) || IsKeyDown(KEY_Q) || IsKeyDown(KEY_LEFT)) mv = Vector3Subtract(mv, right);
         if (IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_E)) mv.y += 1;
         if (IsKeyDown(KEY_C) || IsKeyDown(KEY_LEFT_CONTROL)) mv.y -= 1;
-        float wheel = GetMouseWheelMove();
+        float wheel = mouseFree ? GetMouseWheelMove() : 0.f;
         float speed = (IsKeyDown(KEY_LEFT_SHIFT) ? 18.f : 6.f) * dt;
         if (Vector3LengthSqr(mv) > 0 || wheel != 0) {
             if (moving) { moving = false; lookAtTarget(); }
@@ -288,24 +291,15 @@ struct FreeCamera {
     }
 };
 
-// ---------------------------------------------------------------------- éclairage de salle (Étape 1 : fixe)
-static void houseLights(gfx::LightRig& rig, const std::vector<Projector>& P, float level) {
-    rig.spots.clear();
-    for (auto& p : P) {
-        Vector3 c = {p.color.r / 255.f, p.color.g / 255.f, p.color.b / 255.f};
-        rig.spots.push_back({p.pos, Vector3Normalize(Vector3Subtract(p.target, p.pos)), Vector3Scale(c, p.candela * level),
-                             std::cos(p.angle), std::cos(p.angle * (1 - .55f))});
-    }
-}
-
 // ====================================================================== programme
 int main(int argc, char** argv) {
-    std::string shot, presetArg; int frames = 0; bool bench = false;
+    std::string shot, presetArg; int frames = 0, cueArg = -1; bool bench = false;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--preset") && i + 1 < argc) presetArg = argv[++i];
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--bench")) bench = true;
+        else if (!strcmp(argv[i], "--cue") && i + 1 < argc) cueArg = atoi(argv[++i]);
     }
 
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
@@ -317,7 +311,6 @@ int main(int argc, char** argv) {
     const Layout layout = makeLayout();
     const auto presets = makePresets(layout);
     const auto seats = makeSeats(layout);
-    const auto projectors = makeHouseProjectors();
 
     gfx::SceneShader shader; shader.load();
     MeshBuilder hb, cb; buildHall(hb, cb, layout);
@@ -339,7 +332,14 @@ int main(int argc, char** argv) {
         seatMat[k] = gfx::makeMaterial(shader.inst, Color{(unsigned char)(base.r * f), (unsigned char)(base.g * f), (unsigned char)(base.b * f), 255});
     }
 
-    gfx::LightRig rig; houseLights(rig, projectors, 1.f);
+    // --- ÉTAPE 2 : éclairage scénique et console DMX
+    gfx::LightRig rig;
+    dmx::Lighting lighting; lighting.init(layout);
+    gfx::bindGoboAtlas(shader.stat, hallMat, lighting.atlas());
+    for (auto& m : seatMat) gfx::bindGoboAtlas(shader.inst, m, lighting.atlas());
+    if (cueArg >= 0 && cueArg < 8) { lighting.S.fadeMs = 0; lighting.applyCue(cueArg); lighting.S.fadeMs = 1000; }
+    const float bpm = 100;   // tempo de référence (pulsation des effets)
+    bool uiCapture = false;
 
     FreeCamera fc; fc.cam.up = {0, 1, 0}; fc.cam.projection = CAMERA_PERSPECTIVE;
     int current = 0;
@@ -353,7 +353,10 @@ int main(int argc, char** argv) {
         for (int k = 0; k < 5; k++) if (IsKeyPressed(KEY_ONE + k)) { current = k; fc.flyTo(presets[k], now); }
         if (IsKeyPressed(KEY_TAB)) { current = (current + (IsKeyDown(KEY_LEFT_SHIFT) ? (int)presets.size() - 1 : 1)) % (int)presets.size(); fc.flyTo(presets[current], now); }
         if (IsKeyPressed(KEY_F1)) help = !help;
-        fc.update(dt, now);
+        lighting.handleKeys();
+        fc.update(dt, now, !uiCapture);
+        float beats = now * bpm / 60.f;
+        lighting.update(dt, now, beats - std::floor(beats), rig);
 
         BeginDrawing();
         ClearBackground(Color{4, 4, 6, 255});
@@ -362,6 +365,7 @@ int main(int argc, char** argv) {
         DrawMesh(hallMesh, hallMat, MatrixIdentity());
         if (fc.cam.position.y < CEIL_Y - .3f) DrawMesh(ceilMesh, hallMat, MatrixIdentity());   // vue aérienne : toit ôté
         for (int k = 0; k < 6; k++) if (!seatXf[k].empty()) DrawMeshInstanced(seatMesh, seatMat[k], seatXf[k].data(), (int)seatXf[k].size());
+        lighting.drawBeams(fc.cam);   // faisceaux additifs après l'opaque
         EndMode3D();
 
         // --- HUD
@@ -375,6 +379,7 @@ int main(int argc, char** argv) {
             DrawText("1-5 : Parterre Balcon Loge Chef Scene   Tab : 14 vues", 26, 124, 14, LIGHTGRAY);
             DrawText(TextFormat("F1 : aide   F12 : capture (raylib)   %i triangles fixes", hallTris), 26, 142, 14, GRAY);
         }
+        uiCapture = lighting.drawConsole(GetScreenWidth(), GetScreenHeight());
         bool last = frames && frame >= frames;
         if (last && !shot.empty()) TakeScreenshot(shot.c_str());   // avant l'échange des tampons
         EndDrawing();
@@ -384,6 +389,7 @@ int main(int argc, char** argv) {
     }
     if (bench && fpsN) printf("frames=%d avg_ms=%.2f fps=%.1f seats=%zu hall_tris=%d\n", fpsN, 1000 * fpsAcc / fpsN, fpsN / fpsAcc, seats.size(), hallTris);
 
+    lighting.unload();
     UnloadMesh(hallMesh); UnloadMesh(ceilMesh); UnloadMesh(seatMesh);
     MemFree(hallMat.maps); for (auto& m : seatMat) MemFree(m.maps);   // shaders partagés : libérés une seule fois ci-dessous
     shader.unload();

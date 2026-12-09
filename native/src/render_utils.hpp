@@ -239,7 +239,7 @@ void main(){
   }
   col *= exposure;
   float dist = length(viewPos - fragPosition);
-  float fog = 1.0 - exp(-fogDensity * dist);
+  float fog = 1.0 - exp(-pow(fogDensity * dist, 2.0));          // brume exponentielle² (FogExp2 du HTML)
   col = mix(col, fogColor, clamp(fog, 0.0, 1.0));
   col = aces(col);
   finalColor = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
@@ -252,7 +252,7 @@ struct LightRig {
     Vector3 hemiSky{1.0f, .94f, .82f}, hemiGround{.10f, .07f, .06f};
     float hemiInt = 1.4f;
     Vector3 fogColor{.01f, .008f, .007f};
-    float fogDensity = .004f, exposure = 1.15f, emissiveGain = 2.2f;
+    float fogDensity = .0035f, exposure = 1.15f, emissiveGain = 2.2f;
     // gobos (Étape 2)
     int goboCount = 0; Texture2D goboAtlas{};
     Matrix goboMat[6]{}; Vector3 goboPos[6]{}, goboCol[6]{}; float goboRot[6]{}, goboIdx[6]{};
@@ -294,7 +294,6 @@ private:
         }
         SetShaderValue(s, loc("goboCount"), &L.goboCount, SHADER_UNIFORM_INT);
         if (L.goboCount > 0) {
-            SetShaderValueTexture(s, loc("goboAtlas"), L.goboAtlas);
             for (int g = 0; g < L.goboCount; g++) SetShaderValueMatrix(s, GetShaderLocation(s, TextFormat("goboMat[%i]", g)), L.goboMat[g]);
             SetShaderValueV(s, loc("goboPos"), L.goboPos, SHADER_UNIFORM_VEC3, L.goboCount);
             SetShaderValueV(s, loc("goboCol"), L.goboCol, SHADER_UNIFORM_VEC3, L.goboCount);
@@ -304,6 +303,12 @@ private:
     }
 };
 
+// L'atlas des gobos est lié comme « carte diffuse » du matériau : DrawMesh / DrawMeshInstanced l'attachent
+// à l'unité de texture 0 et renseignent l'uniforme goboAtlas.
+inline void bindGoboAtlas(Shader& sh, Material& m, Texture2D atlas) {
+    sh.locs[SHADER_LOC_MAP_DIFFUSE] = GetShaderLocation(sh, "goboAtlas");
+    m.shader = sh; m.maps[MATERIAL_MAP_DIFFUSE].texture = atlas;
+}
 // Material simple pointant sur un shader, avec couleur de teinte
 inline Material makeMaterial(Shader sh, Color tint = WHITE) {
     Material m = LoadMaterialDefault();
