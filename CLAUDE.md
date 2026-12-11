@@ -19,6 +19,11 @@
   (`embed=1&piece=…&role=listen|solo`) : le menu reprend aux coulisses (Écouter) ou au miroir (Diriger).
 - Ingénieur lumière seul (`role=regie` sans code de salle) : l'orchestre joue au tempo écrit (`S.auto`), la console est
   à l'utilisateur ; la ligne d'état affiche « Musique : » (`window.__noChef`, patch sur `#fb1`).
+- Webcam, robustesse (`js/tracking.js`) : vidéo attachée au document + pompe de secours 30 Hz si
+  `requestVideoFrameCallback` se tait ; heure de capture ignorée si invraisemblable (> 150 ms) ; worker relancé sur
+  le processeur après 12 erreurs ou 10 s sans résultat ; appariement global mains ↔ poignets ; repère du corps gardé
+  2 s (squelette qui clignote = plus de faux temps) ; une image sans main ne casse plus le geste (0,2 s) ; nuance par
+  l'ampleur de chaque geste, seulement pendant la battue. Chef : garde votre pose 1,5 s si les mains sont perdues.
 - Webcam (`js/tracking.js`) : battue = main droite seulement (changement de main ou de repère → réinitialisation, pas de
   faux ictus) ; nuance = main gauche OUVERTE et lente, sinon amplitude de la battue ; pupitre = index tendu de la main
   gauche ; coupure = poing LEVÉ précédé d'une main ouverte (< 1,2 s), tenu 0,25 s. Chef animé : cibles lissées et bornées.
@@ -37,6 +42,9 @@
   d'instances (fauteuils : 5 M des 6,8 M de triangles) en blocs 12×10×12 m pour l'élimination hors champ ; fusion du
   décor fixe par matériau et zone de 16 m (garde-fou : défusion si une pièce bouge ou si un parent est masqué) ;
   précompilation des shaders. `?nochunk=1` / `?nomerge=1` pour comparer. Moteur exposé : `window.__three`.
+- Public (`maestro/audience.js`, appelé après `chunkInstances`) : ≈ 4 fauteuils sur 5 occupés (≈ 1 500 silhouettes de
+  ≈ 250 triangles), un maillage instancié par bloc de fauteuils, sans ombre ; tenue = `instanceColor`, peau et cheveux
+  tirés dans le shader (`aMask`, `gl_InstanceID`). `?public=0` pour comparer.
 - Tours de loges (`maestro/boxes.js`) : rampes laiton, rainures de parapet, spots encastrés sous les plafonds de loge,
   filets LED verticaux (4 maillages fusionnés, constructeurs de la maquette r169) ; allumage lié à `house` (`updateBoxes`).
 - Diagnostic (`maestro/diag.js`) : carte graphique réelle (logiciel / intégrée / dédiée), touche D ou badge « Image ».

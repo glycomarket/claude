@@ -73,6 +73,14 @@ self.onmessage = async function (e) {
   }
 };
 })();`;
+function restartWorker(delegate) {
+  if (T.restarting || !T.running) return;
+  T.restarting = true; T.errN = 0;
+  try { T.worker && T.worker.terminate(); } catch (_) { }
+  T.worker = null; T.workerP = null; T.busy = false;
+  T.forceDelegate = delegate;
+  preloadTracking().then(w => { T.restarting = false; if (!T.running) { try { w && w.terminate(); } catch (_) { } return; } T.worker = w; if (!w) { stopCamera(); toast(L('La détection des mains s’est arrêtée. Souris, doigt et touche J restent disponibles.', 'Hand tracking stopped. Mouse, touch and the J key still work.'), 7000); } });
+}
 function startWorker() {
   return new Promise(res => {
     let w;
@@ -81,16 +89,19 @@ function startWorker() {
     w.onerror = () => { clearTimeout(timer); try { w.terminate(); } catch (_) { } res(null); };
     w.onmessage = e => {
       const m = e.data;
-      if (m.t === 'ready') { clearTimeout(timer); T.poseModel = m.poseModel; w.onmessage = onWorker; res(w); }
+      if (m.t === 'ready') { clearTimeout(timer); T.poseModel = m.poseModel; w.onmessage = onWorker; w.onerror = () => restartWorker('cpu'); res(w); }
       else if (m.t === 'fail') { clearTimeout(timer); console.warn('worker MediaPipe', m.err); try { w.terminate(); } catch (_) { } res(null); }
     };
     const pm = QS.get('pose') || 'lite';
-    w.postMessage({ t: 'init', mp: MP, hand: HAND_OPTS, pose: { lite: POSE_OPTS('lite'), full: POSE_OPTS('full') }, poseModel: pm === 'full' ? 'full' : 'lite', delegate: QS.get('mpdelegate') === 'cpu' ? 'CPU' : 'GPU' });
+    w.postMessage({ t: 'init', mp: MP, hand: HAND_OPTS, pose: { lite: POSE_OPTS('lite'), full: POSE_OPTS('full') }, poseModel: pm === 'full' ? 'full' : 'lite', delegate: QS.get('mpdelegate') === 'cpu' || T.forceDelegate === 'cpu' ? 'CPU' : 'GPU' });
   });
 }
 function onWorker(e) {
   const m = e.data; if (m.t !== 'r') return;
-  T.busy = false; T.cost = m.cost; T.nres = (T.nres || 0) + 1; if (m.err) T.err = m.err; if (m.poseModel) T.poseModel = m.poseModel;
+  T.busy = false; T.cost = m.cost; T.nres = (T.nres || 0) + 1; if (m.poseModel) T.poseModel = m.poseModel;
+  // détection en échec à chaque image (contexte GPU perdu, pilote capricieux) : on relance le worker sur le processeur
+  if (m.err) { T.err = m.err; T.errN = (T.errN || 0) + 1; if (T.errN > 12) restartWorker('cpu'); return; }
+  T.errN = 0; T.lastRes = performance.now();
   T.latency = performance.now() - m.ts;
   if (!T.running) return;
   try { processResults(m.hr, m.pr, m.ts); } catch (er) { console.warn(er); }
@@ -140,7 +151,10 @@ export async function startCamera() {
     return;
   }
   T.video = document.createElement('video'); T.video.playsInline = true; T.video.muted = true; T.video.srcObject = T.stream;
-  await T.video.play();
+  // vidéo présente dans le document (invisible) : le navigateur la décode et rappelle requestVideoFrameCallback
+  T.video.setAttribute('aria-hidden', 'true'); T.video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1';
+  document.body.appendChild(T.video);
+  try { await T.video.play(); } catch (_) { }
   if (T.preState !== 'ready') toast(L('Chargement de la détection des mains et du corps…', 'Loading hand and body tracking…'), 4000);
   T.worker = await preloadTracking();
   if (T.worker) { cameraOn(); loopWorker(); return; }
@@ -160,35 +174,52 @@ export async function startCamera() {
 }
 function cameraOn() {
   S.mode = 'camera'; T.running = true; T.busy = false; $('cam').classList.add('on'); $('bCam').textContent = L('Arrêter la caméra', 'Stop camera');
-  fbx.reset(); fby.reset(); fdyn.reset();
+  fbx.reset(); fby.reset(); fdyn.reset(); T.env = null; T.amp = null; T.frame = null; T.tPrev = 0; T.errN = 0; T.camT = performance.now(); T.lastRes = 0;
   toast(L('Caméra active — reculez à 1,5-2 m, buste et bras visibles. Main DROITE : battez la mesure (l’ampleur donne la nuance). Main GAUCHE ouverte, montée ou baissée lentement = nuance ; index pointé vers un côté = pupitre (centre = Tutti) ; poing fermé = coupure.', 'Camera on — step back 1.5-2 m, chest and arms in view. RIGHT hand: beat time (size = dynamics). LEFT hand open, slowly raised or lowered = dynamics; index pointing to a side = section (centre = Tutti); closed fist = cut-off.'), 9000);
 }
-// boucle caméra → worker : chaque nouvelle image, si le worker est libre (sinon l'image est sautée)
-function loopWorker(now, meta) {
+// boucle caméra → worker : chaque nouvelle image, si le worker est libre (sinon l'image est sautée).
+// Deux déclencheurs : requestVideoFrameCallback (à chaque image) et une pompe de secours à 30 Hz si
+// celui-ci se tait ; une image déjà envoyée n'est jamais renvoyée (currentTime).
+function loopWorker() {
   if (!T.running) return;
-  const v = T.video;
+  const v = T.video, rvfc = 'requestVideoFrameCallback' in v;
+  const chain = (now, meta) => { if (!T.running || T.video !== v) return; T.rvfcT = performance.now(); tickWorker(meta); v.requestVideoFrameCallback(chain); };
+  if (rvfc) v.requestVideoFrameCallback(chain);
+  clearInterval(T.pump);
+  T.pump = setInterval(() => { if (!T.running) return clearInterval(T.pump); if (!rvfc || performance.now() - (T.rvfcT || 0) > 120) tickWorker(null); }, 33);
+}
+function tickWorker(meta) {
+  const v = T.video; if (!v || !T.worker) return;
   if (!T.busy && v.readyState >= 2 && v.currentTime !== T.lastVT && v.videoWidth) {
     T.lastVT = v.currentTime; T.busy = true; T.busyT = performance.now();
-    // instant réel de capture (si le navigateur le donne) : l'ictus est daté au plus juste
-    const ts = meta && meta.captureTime > 0 && meta.captureTime <= performance.now() ? meta.captureTime : performance.now();
+    // instant réel de capture (si le navigateur le donne, et seulement s'il est plausible) : l'ictus est daté au plus juste
+    const pn = performance.now(), ct = meta && meta.captureTime, ts = ct > 0 && ct <= pn && pn - ct < 150 ? ct : pn - 20;
     const w = MOBILE ? 480 : 640, h = Math.round(w * v.videoHeight / v.videoWidth);   // téléphone : image plus petite, détection plus rapide
     createImageBitmap(v, { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' })
       .then(bmp => { if (!T.running || !T.worker) { bmp.close(); T.busy = false; return; } T.worker.postMessage({ t: 'f', bmp, ts }, [bmp]); })
       .catch(() => { T.busy = false; });
-  } else if (T.busy && performance.now() - T.busyT > 6000) T.busy = false;   // filet de sécurité (worker bloqué) : jamais de file d'attente
-  'requestVideoFrameCallback' in v ? v.requestVideoFrameCallback(loopWorker) : requestAnimationFrame(() => loopWorker());
+  } else if (T.busy && performance.now() - T.busyT > 4000) {   // image sans réponse : abandonnée (jamais de file d'attente)
+    T.busy = false;
+    // aucun résultat depuis 10 s (worker planté) : relance sur le processeur. Le premier calcul sur la carte
+    // graphique peut prendre 1-2 s (compilation) : ce n'est pas une panne.
+    if (performance.now() - (T.lastRes || T.camT || 0) > 10000) restartWorker('cpu');
+  }
 }
 export function stopCamera() {
-  T.running = false;
+  T.running = false; clearInterval(T.pump);
+  if (T.video) { try { T.video.pause(); T.video.srcObject = null; T.video.remove(); } catch (_) { } T.video = null; }
   if (T.worker) { try { T.worker.terminate(); } catch (_) { } T.worker = null; T.workerP = null; T.preState = null; }
   if (T.stream) T.stream.getTracks().forEach(t => t.stop());
   T.stream = null; T.hands = null; T.pose = null; S.mode = 'touch'; $('cam').classList.remove('on'); $('bCam').textContent = L('Démarrer la caméra', 'Start camera');
 }
 function loop() {
   if (!T.running) return;
-  const v = T.video, next = () => { if (!T.running) return; 'requestVideoFrameCallback' in v ? v.requestVideoFrameCallback(loop) : requestAnimationFrame(loop); };
-  if (v.readyState >= 2 && v.currentTime !== T.lastVT) { T.lastVT = v.currentTime; try { process(performance.now()); } catch (e) { console.warn(e); } }
-  next();
+  const v = T.video, rvfc = 'requestVideoFrameCallback' in v;
+  const tick = () => { if (!T.running || T.video !== v) return; if (v.readyState >= 2 && v.currentTime !== T.lastVT) { T.lastVT = v.currentTime; try { process(performance.now()); } catch (e) { console.warn(e); } } };
+  const chain = () => { if (!T.running || T.video !== v) return; T.rvfcT = performance.now(); tick(); v.requestVideoFrameCallback(chain); };
+  if (rvfc) v.requestVideoFrameCallback(chain);
+  clearInterval(T.pump);
+  T.pump = setInterval(() => { if (!T.running) return clearInterval(T.pump); if (!rvfc || performance.now() - (T.rvfcT || 0) > 120) tick(); }, 33);
 }
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -226,18 +257,34 @@ export function processResults(hr, pr, nowMs) {
   const P = pr && pr.landmarks && pr.landmarks[0];
   // épaules / poignets anatomiques (image non miroir : le bras droit de la personne est à gauche de l'image)
   const ls = P && P[11], rs = P && P[12], lw = P && P[15], rw = P && P[16], le = P && P[13], re = P && P[14];
-  const body = P && vis(ls) && vis(rs) ? { cx: (ls.x + rs.x) / 2, cy: (ls.y + rs.y) / 2, sw: Math.max(.06, dist(ls, rs)) } : null;
+  let body = P && vis(ls) && vis(rs) ? { cx: (ls.x + rs.x) / 2, cy: (ls.y + rs.y) / 2, sw: Math.max(.06, dist(ls, rs)) } : null;
+  // le squelette peut « clignoter » d'une image à l'autre : sans repère stable, l'échelle de la battue sautait
+  // (largeur d'épaules ↔ valeur par défaut) et créait de faux temps. On garde le dernier repère 2 s, lissé.
+  if (body) {
+    const F = T.frame; T.frame = F && t - F.t < 2 ? { cx: F.cx + (body.cx - F.cx) * .25, cy: F.cy + (body.cy - F.cy) * .25, sw: F.sw + (body.sw - F.sw) * .08, rs: rs, ls: ls, t } : { ...body, rs, ls, t };
+    body = T.frame;
+  } else if (T.frame && t - T.frame.t < 2) body = T.frame;
   // rattacher chaque main au poignet le plus proche (sinon : étiquette MediaPipe)
   let right = null, left = null;
-  (hr.landmarks || []).forEach((lm, i) => {
-    let isRight;
-    if (P && (vis(lw) || vis(rw))) isRight = (vis(rw) ? dist(lm[0], rw) : 9) < (vis(lw) ? dist(lm[0], lw) : 9);
-    else { const lab = hr.handednesses?.[i]?.[0]?.categoryName || hr.handedness?.[i]?.[0]?.categoryName || 'Left'; isRight = lab === 'Left'; }
-    if (S.swap) isRight = !isRight;
-    if (isRight && !right) right = lm; else if (!isRight && !left) left = lm;
-  });
+  const HL = hr.landmarks || [], wristOK = P && (vis(lw) || vis(rw));
+  const dR = lm => vis(rw) ? dist(lm[0], rw) : 9, dL = lm => vis(lw) ? dist(lm[0], lw) : 9;
+  const label = i => (hr.handednesses?.[i]?.[0]?.categoryName || hr.handedness?.[i]?.[0]?.categoryName || 'Left') === 'Left';   // image non miroir : « Left » = main droite de la personne
+  if (HL.length >= 2 && wristOK) {
+    // deux mains : on choisit l'appariement (main ↔ poignet) le plus court au total
+    const a = dR(HL[0]) + dL(HL[1]), b = dL(HL[0]) + dR(HL[1]);
+    [right, left] = a <= b ? [HL[0], HL[1]] : [HL[1], HL[0]];
+  } else if (HL.length >= 2) {
+    const r0 = label(0), r1 = label(1);
+    if (r0 !== r1) [right, left] = r0 ? [HL[0], HL[1]] : [HL[1], HL[0]];
+    else [right, left] = HL[0][0].x < HL[1][0].x ? [HL[0], HL[1]] : [HL[1], HL[0]];   // même étiquette : la plus à gauche de l'image est la droite
+  } else if (HL.length === 1) {
+    const isR = wristOK ? dR(HL[0]) < dL(HL[0]) : label(0);
+    if (isR) right = HL[0]; else left = HL[0];
+  }
+  if (S.swap) [right, left] = [left, right];
   const swap = S.swap;
-  const RW = swap ? lw : rw, RE = swap ? le : re, LW = swap ? rw : lw, RS = swap ? ls : rs;
+  const RW = swap ? lw : rw, RE = swap ? le : re, LW = swap ? rw : lw, RS0 = swap ? ls : rs;
+  const RS = vis(RS0) ? RS0 : body ? (swap ? body.ls : body.rs) : null;          // épaule droite : dernière connue
 
   /* --- BATTUE : main droite (pointe index + paume), sinon poignet du squelette prolongé --- */
   let bp = null;
@@ -252,7 +299,7 @@ export function processResults(hr, pr, nowMs) {
   if (bp) {
     // repère du corps : centré sur l'épaule droite, unité = largeur d'épaules
     let sx, sy, unit;
-    if (body && vis(RS)) {
+    if (body && RS) {
       unit = body.sw;
       // calibration automatique : l'enveloppe de VOS gestes récents occupe l'écran (petits ou grands gestes)
       const u = -(bp.x - RS.x) / unit, v = (bp.y - RS.y) / unit, E = T.env || (T.env = { u0: u - 1, u1: u + 1, v0: v - 1, v1: v + 1 });
@@ -267,7 +314,7 @@ export function processResults(hr, pr, nowMs) {
     S.tx = px * innerWidth; S.ty = py * innerHeight; S.bx = S.tx; S.by = S.ty; T.vx = fbx.dx; T.vy2 = fby.dx; T.batT = t;
     S.hist.push({ t, x: px * innerWidth / innerHeight, y: py }); while (S.hist.length && t - S.hist[0].t > 1.4) S.hist.shift();
     detectBeat(bp.y / unit, t, bp.src);
-  } else { fbx.reset(); fby.reset(); T.down = false; }
+  } else if (t - (T.batT || 0) > .2) { fbx.reset(); fby.reset(); T.down = false; }   // une image manquée ne casse pas le geste en cours
 
   /* --- NUANCE : hauteur du bras/de la main gauche --- */
   let h = null;
@@ -288,7 +335,8 @@ export function processResults(hr, pr, nowMs) {
     S.railDb = lerp(-18, 3, T.dyn); S.railHold = t + .8;
   } else { T.dyn = null; fdyn.reset(); }
   // sinon : l'ampleur de VOTRE battue (en largeurs d'épaules) donne la nuance, comme à la souris
-  if (bp && !leftDyn) S.dbTarget = lerp(-16, 3, clamp((T.range - .3) / 1.3, 0, 1));
+  // (mains immobiles, point d'orgue, levée : la nuance ne retombe plus d'elle-même en pianissimo)
+  if (bp && !leftDyn && T.amp != null && S.phase === 'playing' && t - T.lastIctus < 2 * T.lastIv + .4) S.dbTarget = lerp(-16, 3, clamp((T.amp - .3) / 1.3, 0, 1));
 
   /* --- MAIN GAUCHE : de gauche à droite = choix du pupitre, poing fermé = coupure --- */
   T.lstate = left ? leftShape : (h !== null ? 'bras' : 'aucune');
@@ -354,7 +402,8 @@ function detectBeat(y, t, src) {
       const cool = Math.max(.14, .3 * T.lastIv);
       if (T.botY - T.topY > minDrop && T.botT - T.lastIctus > cool) {
         if (T.lastIctus) T.lastIv = clamp(T.botT - T.lastIctus, .15, 2.5);
-        const tb = refineBottom(T.botT);
+        const tb = refineBottom(T.botT), drop = T.botY - T.topY;
+        T.amp = T.amp == null ? drop : T.amp + (drop - T.amp) * .5;                   // ampleur du geste (largeurs d'épaules)
         T.lastIctus = tb; ictus(tb);
       }
       T.topY = y;

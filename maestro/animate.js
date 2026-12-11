@@ -117,11 +117,14 @@ export function installAnimation() {
   }
   // centre approximatif de chaque pupitre sur le plateau (pour que la main gauche le désigne)
   const SEC_POS = { violons: [-13.6, -2.8], violoncelles: [-14, 3.2], bois: [-17.8, 0], cuivres: [-19.6, -3.6] };
-  let condCut = 0, condEnd = 0, sR = null, sL = null, cL = null, lastT = 0, held = null;
+  let condCut = 0, condEnd = 0, sR = null, sL = null, cL = null, lastT = 0, held = null, camSeen = -9;
   window.__mCond = (g, fwd, side, up, w, N, live) => {
     // webcam : le chef recopie vos deux mains — lissées et gardées dans des positions de bras plausibles
     // (une détection hésitante ne le fait plus trembler ni partir dans une pose impossible)
-    if (S.mode === 'camera' && (TRACK.bat || TRACK.leftPt)) {
+    // mains perdues un instant (flou, sortie du cadre) : le chef garde votre dernière position 1,5 s au lieu de
+    // basculer sur sa battue automatique puis de revenir d'un coup
+    if (S.mode === 'camera' && (TRACK.bat || TRACK.leftPt)) camSeen = nowS();
+    if (S.mode === 'camera' && nowS() - camSeen < 1.5) {
       const now = nowS(), dt = clamp(now - lastT || .016, 0, .1); lastT = now;
       const R = TRACK.bat ? { x: S.bx / innerWidth, y: S.by / innerHeight } : null, L0 = TRACK.leftPt;
       const tR = R ? [.42 - Math.max(0, .45 - R.y) * .15, clamp(.16 + (R.x - .62) * 1.0, -.12, .55), clamp(.1 + (.48 - R.y) * 1.0, -.38, .48)] : (sR || [.36, .2, .02]);

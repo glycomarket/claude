@@ -14,6 +14,7 @@ import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, nowS, toast, on, emit, URLQ 
 import { installRehearsal } from './rehearsal.js';
 import { dressSheets } from './sheets.js';
 import { dressBoxes, updateBoxes } from './boxes.js';
+import { dressAudience } from './audience.js';
 import { startScenario } from './scenario.js';
 import { L, LANG } from '../js/i18n.js';
 import { MOBILE } from '../js/device.js';
@@ -148,7 +149,9 @@ function frame(ms) {
     frame.perfDone = true;
     try { dressSheets(window.__three.scene, window.__three.renderer); } catch (_) { }
     try { dressBoxes(window.__three.scene); } catch (e) { console.warn('loges', e); }
-    if (URLQ.get('nochunk') !== '1') { const T3 = window.__three; chunkInstances(T3.scene); if (URLQ.get('nomerge') !== '1') mergeStatic(T3.scene); seatLOD(T3.scene); precompile(T3.renderer, T3.scene, T3.camera).then(() => window.__render && window.__render()); window.__perf = PERF; }
+    const audience = () => { if (URLQ.get('public') === '0') return; try { const a = dressAudience(window.__three.scene); window.__audience = a ? a.total : 0; } catch (e) { console.warn('public', e); } };
+    if (URLQ.get('nochunk') === '1') audience();
+    if (URLQ.get('nochunk') !== '1') { const T3 = window.__three; chunkInstances(T3.scene); audience(); if (URLQ.get('nomerge') !== '1') mergeStatic(T3.scene); seatLOD(T3.scene); precompile(T3.renderer, T3.scene, T3.camera).then(() => window.__render && window.__render()); window.__perf = PERF; }
   }
   window.__pause3d = modal && frame.readyT && now - frame.readyT > 1.5;
   if (frame.perfDone && now - (frame.watchT || 0) > 1) { frame.watchT = now; watchMerged(); }
