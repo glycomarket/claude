@@ -14,6 +14,9 @@
 - Paramètres du jeu : `piece`, `role`, `embed=1` (lancé depuis le site : carte de départ seule), `mode=cam|mouse`,
   `battue=temps|mesure`, `niveau=debutant|musicien|maestro`, `lang`, `room`/`host`, `twoscreens`, `display=console`, `q`.
   Caméra : jamais activée d'office ; seulement `?mode=cam` ou le dernier choix enregistré (`maestro-mode`, rôles chef/solo).
+- Spectateur (rôle Écouter → `begin('auto')`) : classe `body.m-listen` (plus de battue, score, pupitres ni zone de battue),
+  place au parterre, message avec titre, effectif et durée (`PIECES[id].info`). Liens directs du site
+  (`embed=1&piece=…&role=listen|solo`) : le menu reprend aux coulisses (Écouter) ou au miroir (Diriger).
 - Ingénieur lumière seul (`role=regie` sans code de salle) : l'orchestre joue au tempo écrit (`S.auto`), la console est
   à l'utilisateur ; la ligne d'état affiche « Musique : » (`window.__noChef`, patch sur `#fb1`).
 - Webcam (`js/tracking.js`) : battue = main droite seulement (changement de main ou de repère → réinitialisation, pas de

@@ -28,6 +28,8 @@ const CSS = `
 #mOpen:hover{background:linear-gradient(180deg,rgba(233,199,123,.36),rgba(184,137,58,.2))}
 #netStatus{pointer-events:auto;padding:0 14px;display:flex;align-items:center;gap:8px;font:500 12px Inter,sans-serif;color:var(--m-ink);background:var(--m-glass);border:1px solid var(--m-line);border-radius:14px}#netStatus span{width:8px;height:8px;border-radius:50%}
 #mChips{position:fixed;z-index:39;right:14px;top:84px;display:flex;gap:4px;padding:5px;pointer-events:auto}
+/* spectateur (rôle Écouter) : pas d'outils de chef, seulement tempo, nuance et état de l'orchestre */
+body.m-listen #mBeatHud,body.m-listen #mHud>div:nth-child(4),body.m-listen #mHud>div:nth-child(6),body.m-listen #mHud>div:nth-child(7),body.m-listen #mChips,body.m-listen #mPad,body.m-listen #mTiming{display:none!important}
 #mChips button{min-height:34px;padding:0 14px;border-radius:10px;border:0;background:transparent;color:var(--m-mute);font:500 13px Inter,sans-serif;cursor:pointer;letter-spacing:.02em}
 #mChips button.on{background:linear-gradient(180deg,rgba(233,199,123,.3),rgba(184,137,58,.18));color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-line)}
 #mGuide{position:fixed;inset:0;z-index:38;pointer-events:none;width:100%;height:100%}

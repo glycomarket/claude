@@ -67,8 +67,10 @@ function begin(kind, opts = {}) {
   applyRoleUI();
   if (kind !== 'cam' && S.mode === 'camera') stopCamera();      // changement de mode : on libère la caméra
   $('mPad').hidden = kind !== 'mouse';
-  goView(S.role === 'regie' ? 'balcon' : 'chef');
-  if (kind === 'auto') { S.targetRate = 1; setTimeout(startPlaying, 700); toast(L('Pilote automatique : l’orchestre joue au tempo écrit.', 'Autopilot: the orchestra plays at the written tempo.')); }
+  const listener = kind === 'auto' && S.role !== 'regie';
+  document.body.classList.toggle('m-listen', listener);
+  goView(S.role === 'regie' ? 'balcon' : listener ? 'parterre' : 'chef');   // le spectateur s'assoit au parterre
+  if (kind === 'auto') { S.targetRate = 1; setTimeout(startPlaying, 700); toast(L(`Bon concert ! ${PIECE.title} — ${PIECE.info || PIECE.subtitle}. Changez de place avec les vues de la salle.`, `Enjoy the concert! ${PIECE.title} — ${PIECE.info || PIECE.subtitle}. Change seats with the hall views.`), 7000); }
   else if (kind === 'cam') { if (S.mode !== 'camera' && !TRACK.starting) { TRACK.starting = true; startCamera().finally(() => { TRACK.starting = false; }); } }   // (jamais d'arrêt par un second clic)
   else if (kind === 'mouse') { toast(L(`Battez dans la zone dorée (ou touche J), ${S.beatMode === 'mesure' ? 'un geste par mesure' : 'un geste par temps'} (T pour changer)${S.level === 'debutant' ? ' : l’orchestre part dès le premier geste.' : ' : un premier geste de levée, l’orchestre attaque au suivant.'}`, `Beat in the golden zone (or J key), ${S.beatMode === 'mesure' ? 'one gesture per bar' : 'one gesture per beat'} (T to switch)${S.level === 'debutant' ? ': the orchestra starts on your first gesture.' : ': a first upbeat gesture, the orchestra comes in on the next.'}`), 6500); }
   else if (S.role === 'regie' && opts.solo) {
@@ -327,7 +329,7 @@ S.prio = (() => { let p = URLQ.get('prio'); try { p = p || localStorage.getItem(
 let reh = null;
 // caméra uniquement si on l'a demandée (paramètre ?mode=cam ou dernier choix du joueur) : jamais allumée par défaut
 const START_MODE = (() => { const q = URLQ.get('mode'); if (q === 'cam' || q === 'mouse') return q; try { return localStorage.getItem('maestro-mode') === 'cam' && !MOBILE ? 'cam' : 'mouse'; } catch (_) { return 'mouse'; } })();
-ui = buildUI({ embed: EMBED || SCN, scenario: SCN, mobile: MOBILE, setPrio: p => setPrio(p), preload: () => preloadTracking(), onPreload, rehearse: m => { begin(m); reh && reh.start(m === 'cam'); }, firstTime: () => reh && reh.firstTime(), toggleDiag: () => window.__toggleDiag && window.__toggleDiag(), startMode: URLQ.get('mode') === 'mouse' || (MOBILE && URLQ.get('mode') !== 'cam') ? 'mouse' : 'cam', begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
+ui = buildUI({ embed: EMBED || SCN, scenario: SCN, mobile: MOBILE, setPrio: p => setPrio(p), preload: () => preloadTracking(), onPreload, rehearse: m => { begin(m); reh && reh.start(m === 'cam'); }, firstTime: () => reh && reh.firstTime(), toggleDiag: () => window.__toggleDiag && window.__toggleDiag(), startMode: START_MODE, /* jamais la caméra par défaut */ begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
 reh = installRehearsal({ setSection });
 if (!S.beatMode) S.beatMode = beatModeDefault(); ui.syncBeatMode(); applyRoleUI();
 // téléphone : une petite vibration à chaque temps battu (Android)
@@ -378,10 +380,12 @@ on('subbeat', () => { if ((S.subN || 0) === 6 && !S.subTold) { S.subTold = true;
 if (SCN) {
   let saved = null; try { saved = JSON.parse(sessionStorage.getItem('maestro-scn') || 'null'); sessionStorage.removeItem('maestro-scn'); } catch (_) { }
   const invited = URLQ.get('room') && (S.role === 'chef' || S.role === 'regie');
+  // lien direct depuis le programme du site (« Écouter le concert » / « Diriger ») : rôle et morceau déjà choisis
+  const direct = EMBED && !URLQ.get('room') && URLQ.get('piece') && (S.role === 'listen' || S.role === 'solo');
   startScenario({
     pieces: PIECES, current: PIECE.id, mode: START_MODE, room: URLQ.get('room') || '',
-    resumeAt: saved ? saved.step : invited ? 'miroir' : null,
-    restore: () => (saved && saved.choice) || (invited ? { role: S.role, piece: PIECE.id, mode: START_MODE, beat: S.beatMode, level: S.level, prio: S.prio, room: URLQ.get('room'), host: URLQ.get('host') === '1' } : null),
+    resumeAt: saved ? saved.step : invited ? 'miroir' : direct ? (S.role === 'listen' ? 'porte' : 'miroir') : null,
+    restore: () => (saved && saved.choice) || (direct ? { role: S.role, piece: PIECE.id, mode: START_MODE, beat: S.beatMode, level: S.level, prio: S.prio, room: '', twoScreens: false } : null) || (invited ? { role: S.role, piece: PIECE.id, mode: START_MODE, beat: S.beatMode, level: S.level, prio: S.prio, room: URLQ.get('room'), host: URLQ.get('host') === '1' } : null),
     save: (choice, step) => { try { sessionStorage.setItem('maestro-scn', JSON.stringify({ choice: choice || null, step: step || 'loge' })); } catch (_) { } },
     reloadPiece: id => { const u = new URL(location.href); u.searchParams.set('piece', id); location.href = u.toString(); },
     setBeat: v => { setBeatMode(v); ui.syncBeatMode(); },
