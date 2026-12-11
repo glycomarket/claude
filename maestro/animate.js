@@ -76,7 +76,10 @@ export function installAnimation() {
     const accent = Math.exp(-f * 6) * (beatInBar === 0 ? 1 : .45);
     const breathe = Math.sin(now * 1.25 + ph * 3.1) * .006 + Math.sin(now * .37 + ph) * .004;   // respiration et micro-mouvements au repos
     let x = .02 + breathe + .025 * swell * E + .03 * ready + .018 * solo * E - .03 * cutPulse + .012 * gest * E, y = 0, z = 0;
-    if (S.phase === 'finished') x -= .02;                                                       // accord final tenu, buste relevé
+    if (S.phase === 'finished') {                                                               // accord final tenu, buste relevé…
+      const t = now - condEnd; x -= .02;
+      if (t > 3.9 && t < 5.8) x += .07 * Math.sin(Math.PI * (t - 3.9) / 1.9) * (.7 + .3 * frac(ph * 3.7));   // … puis l'orchestre salue avec le chef
+    }
     if (WIND[H.type]) {
       const phrase = frac(D / (4 * M));                                                         // inspiration avant chaque phrase
       const inhale = phrase > .9 ? ease((phrase - .9) / .1) : phrase < .06 ? 1 - phrase / .06 : 0;
@@ -118,14 +121,64 @@ export function installAnimation() {
   // centre approximatif de chaque pupitre sur le plateau (pour que la main gauche le désigne)
   const SEC_POS = { violons: [-13.6, -2.8], violoncelles: [-14, 3.2], bois: [-17.8, 0], cuivres: [-19.6, -3.6] };
   let condCut = 0, condEnd = 0, sR = null, sL = null, cL = null, lastT = 0, held = null, camSeen = -9;
-  window.__mCond = (g, fwd, side, up, w, N, live) => {
-    // webcam : le chef recopie vos deux mains — lissées et gardées dans des positions de bras plausibles
-    // (une détection hésitante ne le fait plus trembler ni partir dans une pose impossible)
-    // mains perdues un instant (flou, sortie du cadre) : le chef garde votre dernière position 1,5 s au lieu de
-    // basculer sur sa battue automatique puis de revenir d'un coup
-    if (S.mode === 'camera' && (TRACK.bat || TRACK.leftPt)) camSeen = nowS();
-    if (S.mode === 'camera' && nowS() - camSeen < 1.5) {
-      const now = nowS(), dt = clamp(now - lastT || .016, 0, .1); lastT = now;
+  // corps du chef (os du squelette de la maquette, rotations dans le repère du monde via sa fonction Ge) :
+  // buste qui accompagne le temps, engagement dans les forte, regard et buste vers le pupitre en solo,
+  // inspiration à la levée, demi-tour et salut au public à la fin
+  const BODY = { lean: 0, twist: 0, nod: 0, hy: 0, turn: 0 };
+  let qC = null;
+  const frac1 = x => x - Math.floor(x);
+  function bodyTargets(now, playing, dyn, bb, secDir) {
+    const T = { lean: 0, twist: .05 * Math.sin(now * .37), nod: 0, hy: .07 * Math.sin(now * .23), turn: 0 };
+    if (playing) {
+      const acc = Math.exp(-frac1(bb) * 5);                                     // appui sur chaque temps
+      T.lean = -(.03 + .06 * dyn) - .045 * acc * (.5 + dyn);
+      T.nod = -.05 * acc;
+    } else if (S.phase === 'fermata') T.lean = .02;
+    else if (S.prepT && now - S.prepT < 1.2 && S.phase !== 'finished') T.lean = .05;   // levée : on inspire
+    else if (S.phase === 'paused' && now - condCut < 1) T.lean = -.07 * Math.exp(-(now - condCut) * 3);
+    if (secDir && S.phase !== 'finished') { const a = Math.atan2(secDir[1], secDir[0]); T.twist = clamp(-a * .35, -.38, .38); T.hy = clamp(-a * .3, -.35, .35); }
+    if (S.phase === 'finished') {                                               // salut : bras ouverts, demi-tour, révérence
+      const t = now - condEnd;
+      T.turn = t < 2.4 ? 0 : Math.PI * ease(clamp((t - 2.4) / 1.3, 0, 1));
+      const bow = t > 3.8 && t < 5.6 ? Math.sin(Math.PI * (t - 3.8) / 1.8) : 0;
+      T.lean = -.6 * bow; T.nod = -.25 * bow; T.twist = 0; T.hy = 0;
+    }
+    return T;
+  }
+  function applyBody(K, G, side, up, T, dt) {
+    if (!K || !G || !K.spine_02 || !K.spine_03 || !K.head) return 0;
+    if (!qC) qC = K.head.quaternion.clone();
+    if (window.__bodyTest) T = Object.assign({}, T, window.__bodyTest);           // (vérification visuelle des poses)
+    for (const k in BODY) BODY[k] += (T[k] - BODY[k]) * (k === 'turn' ? (S.phase === 'finished' ? 1 : 1 - Math.exp(-dt * 2)) : 1 - Math.exp(-dt * 7));
+    const sideN = side.clone().applyAxisAngle(up, BODY.turn);
+    if (Math.abs(BODY.turn) > 1e-3 && K.pelvis) G(K.pelvis, qC.setFromAxisAngle(up, BODY.turn));
+    G(K.spine_02, qC.setFromAxisAngle(sideN, BODY.lean * .45));               // négatif = penché vers l'avant
+    G(K.spine_03, qC.setFromAxisAngle(sideN, BODY.lean * .55));
+    if (Math.abs(BODY.twist) > 1e-4) G(K.spine_03, qC.setFromAxisAngle(up, BODY.twist));
+    G(K.head, qC.setFromAxisAngle(up, BODY.hy)); G(K.head, qC.setFromAxisAngle(sideN, BODY.nod));
+    return BODY.turn;
+  }
+  // direction (avant, côté) du pupitre en solo, vue du chef
+  function sectionDir(g, fwd, side, w) {
+    if (S.section === 'tutti' || !SEC_POS[S.section]) return null;
+    const [px, pz] = SEC_POS[S.section], dx = px - g.x, dz = pz - g.z, len = Math.hypot(dx, dz) || 1;
+    const v = w.clone().set(dx / len, 0, dz / len);
+    return [v.dot(fwd), v.dot(side)];
+  }
+  window.__mCond = (g, fwd, side, up, w, N, live, K, G) => {
+    const now = nowS(), dt = clamp(now - lastT || .016, 0, .1); lastT = now;
+    const dyn = clamp((S.db + 18) / 21, 0, 1), secDir = sectionDir(g, fwd, side, w);
+    // place les mains (cibles relatives à la poitrine, dans le repère du chef éventuellement retourné)
+    const place = turn => {
+      const g2 = K && K.spine_03 ? K.spine_03.getWorldPosition(g.clone()) : g;
+      const f2 = turn ? fwd.clone().applyAxisAngle(up, turn) : fwd, s2 = turn ? side.clone().applyAxisAngle(up, turn) : side;
+      w.copy(g2).addScaledVector(f2, sR[0]).addScaledVector(s2, sR[1]).addScaledVector(up, sR[2]);
+      N.copy(g2).addScaledVector(f2, sL[0]).addScaledVector(s2, sL[1]).addScaledVector(up, sL[2]);
+    };
+    // webcam : le chef recopie vos deux mains — lissées et gardées dans des positions de bras plausibles ;
+    // mains perdues un instant (flou, sortie du cadre) : il garde votre dernière position 1,5 s
+    if (S.mode === 'camera' && (TRACK.bat || TRACK.leftPt)) camSeen = now;
+    if (S.mode === 'camera' && now - camSeen < 1.5) {
       const R = TRACK.bat ? { x: S.bx / innerWidth, y: S.by / innerHeight } : null, L0 = TRACK.leftPt;
       const tR = R ? [.42 - Math.max(0, .45 - R.y) * .15, clamp(.16 + (R.x - .62) * 1.0, -.12, .55), clamp(.1 + (.48 - R.y) * 1.0, -.38, .48)] : (sR || [.36, .2, .02]);
       if (L0) cL = cL ? [cL[0] + (L0.x - cL[0]) * .3, cL[1] + (L0.y - cL[1]) * .3] : [L0.x, L0.y];
@@ -133,29 +186,26 @@ export function installAnimation() {
       const a = 1 - Math.exp(-dt * 22), b = 1 - Math.exp(-dt * 10);
       sR = sR ? sR.map((v, i) => v + (tR[i] - v) * a) : tR.slice();
       sL = sL ? sL.map((v, i) => v + (tL[i] - v) * b) : tL.slice();
-      w.copy(g).addScaledVector(fwd, sR[0]).addScaledVector(side, sR[1]).addScaledVector(up, sR[2]);
-      N.copy(g).addScaledVector(fwd, sL[0]).addScaledVector(side, sL[1]).addScaledVector(up, sL[2]);
+      // buste : suit la hauteur de votre main droite et s'incline à chaque temps donné
+      const T = bodyTargets(now, false, dyn, 0, secDir);
+      if (S.phase === 'playing') { T.lean = -(.03 + .05 * dyn) - .05 * gest; T.nod = -.05 * gest; }
+      place(applyBody(K, G, side, up, T, dt));
       return;
     }
-    if (!S.started) return;
-    const now = nowS(), dt = clamp(now - lastT || .016, 0, .1); lastT = now;
-    const dyn = clamp((S.db + 18) / 21, 0, 1), Am = .6 + .6 * dyn;          // ampleur du geste = nuance
+    if (!S.started) { if (K && G) applyBody(K, G, side, up, bodyTargets(now, false, dyn, 0, null), dt); if (sR) place(BODY.turn); return; }
+    const Am = .6 + .6 * dyn;                                               // ampleur du geste = nuance
     const n = unitBeats() > 1 ? 1 : (meter() || 4);                        // à la mesure : battue « à un »
     const B = window.__vb ?? 0;
     // cibles (avant, côté, haut) relatives à la poitrine
     let R, Lh, k = 18;
     const playing = S.phase === 'playing';
+    const bb = n === 1 ? B / (meter() || 4) : B;                            // à un : un temps du schéma = une mesure
     if (playing || (S.phase === 'fermata' && !held)) {
-      const bb = n === 1 ? B / (meter() || 4) : B;                         // à un : un temps du schéma = une mesure
       const [sx, sy] = beatHand(bb, n, Am);
       R = [.42, .17 + sx, .12 + sy];
       held = null;
-      if (S.section !== 'tutti' && SEC_POS[S.section]) {                   // solo : la main gauche désigne le pupitre
-        const [px, pz] = SEC_POS[S.section], dx = px - g.x, dz = pz - g.z, len = Math.hypot(dx, dz) || 1;
-        const v = w.clone().set(dx / len, 0, dz / len);                    // direction horizontale vers le pupitre
-        const f = v.dot(fwd), s2 = v.dot(side);
-        Lh = [.3 + .2 * f, -.1 + .45 * s2, .2 + .06 * Math.sin(now * 2)];
-      } else if (dyn > .72) Lh = [R[0], -R[1], R[2]];                       // forte : la main gauche double la droite
+      if (secDir) Lh = [.3 + .2 * secDir[0], -.1 + .45 * secDir[1], .2 + .06 * Math.sin(now * 2)];   // solo : la main gauche désigne le pupitre
+      else if (dyn > .72) Lh = [R[0], -R[1], R[2]];                         // forte : la main gauche double la droite
       else Lh = [.34, -.24, .02 + .18 * dyn + .1 * clamp(swell, -1, 1)];   // piano : main gauche basse, qui retient ou fait monter
       k = 26;
     } else if (S.phase === 'fermata') {                                     // point d'orgue : les mains restent suspendues
@@ -164,23 +214,21 @@ export function installAnimation() {
       const t = clamp((now - condCut) / .45, 0, 1), a = t * Math.PI * 1.6;
       R = [.42, .2 + .1 * Math.cos(a), .2 + .1 * Math.sin(a) - .25 * clamp((now - condCut - .45) / .5, 0, 1)];
       Lh = [.38, -.2 - .1 * Math.cos(a), .2 + .1 * Math.sin(a) - .25 * clamp((now - condCut - .45) / .5, 0, 1)]; k = 14;
-    } else if (S.phase === 'finished') {                                    // fin : bras ouverts vers l'orchestre puis repos
-      const t = clamp((now - condEnd) / 2.5, 0, 1);
-      R = [.3, .45 - .25 * t, .25 - .55 * t]; Lh = [.3, -.45 + .25 * t, .25 - .55 * t]; k = 5;
+    } else if (S.phase === 'finished') {                                    // fin : bras ouverts vers l'orchestre, puis le long du corps pour saluer
+      const t = now - condEnd;
+      if (t < 2.4) { const u = clamp(t / 2.4, 0, 1); R = [.3, .45 - .2 * u, .25 - .3 * u]; Lh = [.3, -.45 + .2 * u, .25 - .3 * u]; k = 5; }
+      else { R = [.08, .22, -.48]; Lh = [.08, -.22, -.48]; k = 6; }
     } else if (S.prepT && now - S.prepT < 3 && (S.phase === 'idle' || S.phase === 'paused')) {   // levée : les mains montent, prêtes
       const t = clamp((now - S.prepT) / .35, 0, 1);
       R = [.42, .18, .05 + .22 * ease(t)]; Lh = [.38, -.2, .03 + .17 * ease(t)]; k = 16;
     } else {                                                                // attention : mains devant la poitrine, baguette prête
       R = [.36, .2, .02 + .01 * Math.sin(now * 1.3)]; Lh = [.3, -.2, -.02]; k = 6;
     }
-    if (playing || S.phase === 'fermata') {
-      if (S.phase === 'fermata' && !held) held = { R, L: Lh };
-    }
+    if (S.phase === 'fermata' && !held) held = { R, L: Lh };
     // lissage (transitions entre états), plus vif pendant la battue pour garder le temps net
     const a = 1 - Math.exp(-dt * k);
     sR = sR ? sR.map((v, i) => v + (R[i] - v) * a) : R.slice();
     sL = sL ? sL.map((v, i) => v + (Lh[i] - v) * a) : Lh.slice();
-    w.copy(g).addScaledVector(fwd, sR[0]).addScaledVector(side, sR[1]).addScaledVector(up, sR[2]);
-    N.copy(g).addScaledVector(fwd, sL[0]).addScaledVector(side, sL[1]).addScaledVector(up, sL[2]);
+    place(applyBody(K, G, side, up, bodyTargets(now, playing, dyn, bb, secDir), dt));
   };
 }

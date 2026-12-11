@@ -63,7 +63,7 @@ const PATCHES = [
   ['if(!T.length)return;', 'if(!T.length)return;window.__mVariants&&(T=window.__mVariants(T,ut=>{typeof Ns<"u"&&Ns.patch(ut)}));'],
   ['let tt=Math.sin(D*Math.PI+H.phase*.3)*.2;', 'let tt=window.__mBow?window.__mBow(H,D):Math.sin(D*Math.PI+H.phase*.3)*.2;'],
   ['if(!mn&&vn===-2)return;', 'if(!mn&&vn===-2&&!window.__mCondLive)return;'],
-  ['for(let[ue,pe]of[["r",w],["l",N]])', 'window.__mCond&&window.__mCond(g,Xe,tt,Gt,w,N,mn);for(let[ue,pe]of[["r",w],["l",N]])']
+  ['for(let[ue,pe]of[["r",w],["l",N]])', 'window.__mCond&&window.__mCond(g,Xe,tt,Gt,w,N,mn,Ke,Ge);for(let[ue,pe]of[["r",w],["l",N]])']
 ];
 html = html.replace('<head>', '<head><script>' + fs.readFileSync(path.join(root, 'maestro/variants.inline.js'), 'utf8').replace(/<\/script/gi, '<\\/script') + '</script>');
 for (const [a, b] of PATCHES) { if (html.split(a).length !== 2) throw new Error('Crochet introuvable : ' + a.slice(0, 40)); html = html.replace(a, b); }

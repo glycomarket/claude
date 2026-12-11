@@ -44,7 +44,13 @@ function concertStep(ep, bar, spot) {
   const idle = !S.started || S.phase === 'idle';
   const prepping = S.prepT && now - S.prepT < 6 && !playing;
   r.blackout = false; r.strobe = false; r.pulse = false; r.fade = 2500;            // fondus, aucun effet de discothèque
-  window.__arch = .28; window.__archTint = .35;                                        // architecture discrète, teinte légère
+  // salle plongée dans le noir pendant la musique (contraste scène / salle d'un vrai concert) : projecteurs
+  // d'architecture presque éteints, lumière d'ambiance de la salle réduite ; tout revient au salut
+  const dark = (playing || S.phase === 'fermata' || S.phase === 'paused') ? 1 : 0;
+  C.dark = (C.dark ?? 0) + (dark - (C.dark ?? 0)) * clamp(dt * (dark ? .6 : .35), 0, 1);
+  window.__arch = .28 - .22 * C.dark; window.__archTint = .35;
+  const sc = window.__three && window.__three.scene;
+  if (sc && sc.environment) { if (C.env0 == null) C.env0 = sc.environmentIntensity ?? 1; sc.environmentIntensity = C.env0 * (1 - .5 * C.dark); }
   // ---- ce que l'on entend : volume relatif, brillance, attaques ----
   const loudNow = S.loud ?? clamp((S.db + 18) / 21, 0, 1), brightNow = S.bright ?? .5;
   if (playing || fermata) {
@@ -75,7 +81,7 @@ function concertStep(ep, bar, spot) {
   const live = playing || fermata;
   const bpmF = clamp((currentBPM() || 100) / 100, .5, 2);
   Object.assign(r.gobo, live ? {
-    back: true, floor: C.loud > .4, room: C.loud > .74,
+    back: true, floor: C.loud > .4, room: false,                  // (pas de motifs projetés sur le public)
     mode: C.loud < .35 ? 'rotation' : C.loud < .7 ? 'balayage' : 'ballet',
     pat: [1, 2, 4, 3][Math.floor(Math.max(0, bar) / 16) % 4]
   } : { floor: false, room: false, back: true, mode: 'fixe', pat: 1 });
@@ -89,7 +95,7 @@ function concertStep(ep, bar, spot) {
     C.endT = 0;
     const L0 = C.loud, A0 = C.acc;
     const M = meter() || 4, vb = window.__vb ?? 0, barF = ((vb / M) % 1 + 1) % 1, down = Math.exp(-barF * M * 2.2) * L0;
-    tm = .66 + .28 * L0 + .07 * A0 + .06 * down;                     // le plateau respire avec la musique, appui sur le 1er temps
+    tm = .66 + .28 * L0 + .07 * A0 + .06 * down + .1 * (C.dark ?? 0);  // le plateau respire avec la musique, appui sur le 1er temps (+ compense la salle éteinte)
     tb = .14 + .4 * L0 + .1 * A0 + .14 * down + (fermata ? .06 : 0);  // faisceaux plus présents dans les tutti
     thz = .25 + .25 * L0; tw = .45 + .25 * L0 + .08 * Math.sin(vb / M * Math.PI / 2); tg = .14 + .4 * L0; th = .03;
     if (S.phase === 'paused') { tm = .78; tb = .12; }                 // coupure : la lumière reste, le son s'arrête
@@ -142,6 +148,7 @@ function applyLook(ep, name) {
 }
 function showStep(ep, bar, spot) {
   window.__arch = .55; window.__archTint = 1;
+  { const sc = window.__three && window.__three.scene; if (sc && C.env0 != null) sc.environmentIntensity = C.env0; C.dark = 0; }   // style Spectacle : ambiance normale
   const r = ep.S, now = nowS(), dt = Math.min(.1, now - lastT || .016); lastT = now;
   const playing = S.phase === 'playing', fermata = S.phase === 'fermata', idle = S.phase === 'idle' || !S.started;
   const dyn = clamp((S.db + 18) / 21, 0, 1);

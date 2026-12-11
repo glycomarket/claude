@@ -192,6 +192,9 @@ export function seatLOD(scene) {
     const low = lows.get(g); if (!low) return;
     if (!o.boundingSphere) o.computeBoundingSphere();
     LOD.blocks.push({ mesh: o, high: g, low, c: o.boundingSphere.center.clone().applyMatrix4(o.matrixWorld), r: o.boundingSphere.radius });
+    // les fauteuils ne projettent plus d'ombre : 61 % des triangles du passage d'ombre (≈ 2,9 M) pour une ombre
+    // invisible (le seul projecteur à ombres éclaire la scène, pas la salle). ?seatshadow=1 pour comparer.
+    if (new URLSearchParams(location.search).get('seatshadow') !== '1') o.castShadow = false;
   });
   return LOD;
 }

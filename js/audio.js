@@ -398,17 +398,19 @@ export function ictus(now) {
   // répétition guidée : les gestes sont comptés, l'orchestre ne démarre pas
   if (S.rehearsal) { if (now - (S.rLast || 0) < .2) return; S.rLast = now; S.flash = 1; S.ringX = S.bx; S.ringY = S.by; emit('ictus'); emit('rbeat'); return; }
   if (S.cutT && nowS() - S.cutT < .7) return;        // repos après une coupure
+  S.lastGestT = now;                                       // tout geste reçu (même un temps intermédiaire ignoré)
   const gap = now - S.lastIctus, factor = ictusFactor(), nominal = barLen();
   // période réfractaire indexée sur le tempo réel : 35 % de la durée d'un geste
   // (à la mesure, avant le départ, la levée peut ne durer qu'un temps : réfractaire calée sur le temps)
   const preStart = S.phase !== 'playing' && S.phase !== 'fermata';
-  const refractory = Math.max(.11, .35 * nominal / S.rate / (preStart && unitBeats() > 1 ? unitBeats() : 1));
+  // (avant le départ, le tempo de référence est celui visé, jamais une vitesse écroulée par un point d'orgue)
+  const refractory = Math.max(.11, .35 * nominal / (preStart ? Math.max(.8, S.targetRate || 1) : S.rate) / (preStart && unitBeats() > 1 ? unitBeats() : 1));
   if (gap < refractory) return;
   // BATTUE À LA MESURE : seul le premier temps de chaque mesure fait avancer l'orchestre. Si votre geste
   // dessine aussi les autres temps (schéma à 3 ou 4 temps, que la webcam voit comme autant de points bas),
   // ces temps intermédiaires sont reconnus à leur place dans la mesure et ignorés au lieu d'emballer le tempo.
   const perBar = unitBeats() > 1 && !S.auto && !S.remote;
-  let gapUsed = gap;
+  let gapUsed = gap, slowed = false;
   if (perBar && S.phase === 'playing') {
     // 1) écart depuis votre dernier premier temps (robuste même si le son a démarré en retard) ;
     // 2) en cas de doute, position du geste dans la mesure jouée par l'orchestre
@@ -420,15 +422,24 @@ export function ictus(now) {
     const isSub = r < hard || (r < soft && nearest !== 0) || (r > 1.25 && nearest !== 0 && Math.abs(r - Math.round(r)) > .18);
     S.lastClass = { r: +r.toFixed(2), ph: +ph.toFixed(2), nearest, sub: isSub, gap: +gap.toFixed(3), exp: +(nominal / Math.max(.35, S.rate)).toFixed(3) };
     if (isSub) {
-      const prev = S.subT, expect = nominal / Math.max(.35, S.rate); S.subT = now;
-      // deux gestes « hors du premier temps » espacés d'environ une mesure : c'est vous qui pressez → on suit
-      if (!(prev && now - prev > .62 * expect && now - prev < 1.05 * expect)) { S.subN = (S.subN || 0) + 1; S.subFlash = 1; emit('subbeat'); return; }
-      gapUsed = now - prev;
+      const prev = S.subT, expect = nominal / Math.max(.35, S.rate), sg = prev ? now - prev : gap, prevSg = S.subGap || 0;
+      S.subT = now; S.subGap = sg;
+      // deux gestes « hors du premier temps » espacés d'environ une mesure : c'est vous qui pressez → on suit ;
+      // deux gestes réguliers PLUS LENTS qu'une mesure : c'est un vrai ralenti (avant : jusqu'à 8 premiers temps
+      // ignorés de suite, et l'orchestre partait en point d'orgue alors que vous battiez)
+      const pressing = prev && sg > .62 * expect && sg < 1.05 * expect;
+      const slowing = prev && sg > 1.05 * expect && prevSg > .62 * expect && Math.abs(sg - prevSg) / prevSg < .15;
+      if (!pressing && !slowing) { S.subN = (S.subN || 0) + 1; S.subFlash = 1; emit('subbeat'); return; }
+      gapUsed = sg; slowed = slowing;
+    } else if (S.subT && S.subGap > 1.05 * nominal / Math.max(.35, S.rate) && Math.abs((now - S.subT) - S.subGap) / S.subGap < .15) {
+      // le geste ignoré juste avant était déjà plus lent qu'une mesure, et l'écart se répète : vrai ralenti
+      // (sans cela l'écart depuis le dernier geste compté passait pour « un geste oublié » et était divisé)
+      gapUsed = now - S.subT; slowed = true;
     }
   }
-  S.subT = 0;
+  S.subT = 0; S.subGap = 0;
   // geste oublié : un intervalle de 2 (ou 3) gestes réguliers n'est pas un ralenti de moitié
-  if (S.phase === 'playing' && S.intervals.length) {
+  if (!slowed && S.phase === 'playing' && S.intervals.length) {
     const expect = nominal / Math.max(.35, S.rate), k = Math.round(gapUsed / expect);
     if (k >= 2 && k <= 3 && Math.abs(gapUsed / k - expect) < .18 * expect) gapUsed /= k;
   }
@@ -449,7 +460,7 @@ export function ictus(now) {
     // schéma, comme un chef qui prépare son premier temps) : on reconnaît les deux
     let prepGap = gap;
     if (perBar && !first && gap < nominal / Math.sqrt(unitBeats())) { prepGap = gap * unitBeats(); S.intervals[S.intervals.length - 1] = prepGap; }
-    S.targetRate = S.rate = first ? (S.phase === 'idle' ? 1 : S.rate || 1) : clamp(nominal / prepGap, RATE_MIN, RATE_MAX);
+    S.targetRate = S.rate = first ? (S.phase === 'idle' ? 1 : clamp(S.targetRate || 1, .6, 1.6)) : clamp(nominal / prepGap, RATE_MIN, RATE_MAX);
     // l'orchestre attaque SUR un temps : premier temps du morceau au départ, temps le plus proche après une coupure
     if (A.meta && A.meta.beats) {
       const bi = S.phase === 'idle' ? alignedBeat(0, 'first') : Math.max(0, alignedBeat(beatIndex(S.musicClock), 'round'));
@@ -488,13 +499,14 @@ export function tempoStep(dt, now) {
     // à la mesure, un geste oublié (une mesure sans battue) ne doit jamais arrêter l'orchestre
     const hold = unitBeats() > 1 ? Math.max(lvl().hold, 2.6) : lvl().hold;
     const lim = Math.max(1.6, hold * barLen() / S.rate);
-    if (now - S.lastIctus > lim) { S.phase = 'fermata'; S.fermataStart = now; }
+    // (un geste ignoré comme temps intermédiaire prouve que vous battez : jamais de point d'orgue pendant que vous dirigez)
+    if (now - Math.max(S.lastIctus, Math.min(now, (S.lastGestT || 0) + barLen() / Math.max(.35, S.rate))) > lim) { S.phase = 'fermata'; S.fermataStart = now; }
   }
   let fadeT = S.phase === 'playing' ? 1 : 0;
   if (S.phase === 'fermata') {
     const k = clamp((now - S.fermataStart) / 1.8, 0, 1);
     mul = 1 - .45 * k; fadeT = 1 - k;
-    if (k >= 1) { aPause(); S.phase = 'paused'; }
+    if (k >= 1) { aPause(); S.phase = 'paused'; S.ignoreGap = true; }   // orchestre arrêté : reprise par une levée
   }
   if (S.auto && !S.remote) S.targetRate = 1;
   // tempo (lissé) et correction de phase (nette, limitée dans le temps) sont séparés :
@@ -531,6 +543,7 @@ export function cutoff() {
   if (!A.ctx || S.phase !== 'playing') return;
   A.fadeG.gain.setTargetAtTime(0, A.ctx.currentTime, .06);
   S.phase = 'paused'; S.intervals = []; tempoStep.lf = 0; S.cutT = nowS();
+  S.ignoreGap = true;      // reprise : le premier geste est une levée (avant : le silence donnait le tempo → ×0,35)
   setTimeout(() => { if (S.phase === 'paused') aPause(); }, 260);
   emit('cutoff');
 }

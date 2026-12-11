@@ -38,6 +38,8 @@
   sombre, lyrique), gobos activés selon le volume (fond / sol / salle), motif changé toutes les 16 mesures, accent du
   1er temps, poursuites qui balaient les pupitres. Patch maquette `window.__arch` / `__archTint` : en Concert les
   projecteurs d'architecture restent sobres (plus de façades de loges orange saturé).
+  Pendant la musique la salle plonge dans le noir (`C.dark`) : `__arch` .28 → .06, `scene.environmentIntensity` ×0,5,
+  pas de gobos sur le public, plateau +10 % ; tout revient au salut (contraste scène / salle d'un vrai concert).
 - Rendu (`maestro/perf.js`, une seconde après le placement de l'orchestre) : découpage spatial des grands groupes
   d'instances (fauteuils : 5 M des 6,8 M de triangles) en blocs 12×10×12 m pour l'élimination hors champ ; fusion du
   décor fixe par matériau et zone de 16 m (garde-fou : défusion si une pièce bouge ou si un parent est masqué) ;
@@ -49,6 +51,15 @@
   `aPart`, `gl_InstanceID`) ; respiration, regards et applaudissements en fin de morceau calculés dans le shader
   (`uTime`, `uClap`). Attention : dans `onBeforeCompile` les `#include` ne sont pas encore développés → remplacer
   les directives elles-mêmes. `?public=0` pour comparer.
+- Garde-corps des loges habillés de merisier (`dressBalconies`, `?bois=0` pour comparer) : fond en lames, 4 panneaux
+  moulurés, lisse haute, plinthe ; textures canvas (couleur, relief → normal map, rugosité) à l'échelle réelle.
+- Estrade du chef (`dressPodium`) : rambarde en U et feutre bordeaux. Chef (`animate.js`, patch `__mCond(…, Ke, Ge)`) :
+  buste qui accompagne le temps et la nuance, regard et buste vers le pupitre en solo, inspiration à la levée, demi-tour
+  et salut au public à la fin (l'orchestre salue avec lui) ; `window.__bodyTest` pour vérifier une pose.
+- Fauteuils sans ombre projetée (61 % du passage d'ombre, invisible) ; `?seatshadow=1` pour comparer.
+- Tempo à la mesure : un vrai ralenti n'est plus pris pour des temps intermédiaires (gestes réguliers plus lents qu'une
+  mesure acceptés) ; aucun point d'orgue tant que des gestes arrivent (`S.lastGestT`) ; après une coupure ou un arrêt,
+  reprise par une levée (`S.ignoreGap`, avant : le silence donnait le tempo ×0,35) ; « Rejouer » repart au tempo écrit.
 - Tours de loges (`maestro/boxes.js`) : rampes laiton, rainures de parapet, spots encastrés sous les plafonds de loge,
   filets LED verticaux (4 maillages fusionnés, constructeurs de la maquette r169) ; allumage lié à `house` (`updateBoxes`).
 - Diagnostic (`maestro/diag.js`) : carte graphique réelle (logiciel / intégrée / dédiée), touche D ou badge « Image ».

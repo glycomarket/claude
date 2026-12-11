@@ -13,7 +13,7 @@
 import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, nowS, toast, on, emit, URLQ } from '../js/core.js';
 import { installRehearsal } from './rehearsal.js';
 import { dressSheets } from './sheets.js';
-import { dressBoxes, updateBoxes } from './boxes.js';
+import { dressBoxes, updateBoxes, dressPodium, dressBalconies } from './boxes.js';
 import { dressAudience, updateAudience } from './audience.js';
 import { startScenario } from './scenario.js';
 import { L, LANG } from '../js/i18n.js';
@@ -149,6 +149,8 @@ function frame(ms) {
     frame.perfDone = true;
     try { dressSheets(window.__three.scene, window.__three.renderer); } catch (_) { }
     try { dressBoxes(window.__three.scene); } catch (e) { console.warn('loges', e); }
+    try { dressPodium(window.__three.scene); } catch (e) { console.warn('estrade', e); }
+    if (URLQ.get('bois') !== '0') try { dressBalconies(window.__three.scene); } catch (e) { console.warn('balcons', e); }
     const audience = () => { if (URLQ.get('public') === '0') return; try { const a = dressAudience(window.__three.scene); window.__audience = a ? a.total : 0; } catch (e) { console.warn('public', e); } };
     if (URLQ.get('nochunk') === '1') audience();
     if (URLQ.get('nochunk') !== '1') { const T3 = window.__three; chunkInstances(T3.scene); audience(); if (URLQ.get('nomerge') !== '1') mergeStatic(T3.scene); seatLOD(T3.scene); precompile(T3.renderer, T3.scene, T3.camera).then(() => window.__render && window.__render()); window.__perf = PERF; }
@@ -376,8 +378,8 @@ function toggleBeatMode(m) {
   ui.syncBeatMode();
   if (S.started) toast(S.beatMode === 'mesure' ? L(`Battue à la mesure : un geste par mesure (${meter()} temps).`, `Beating in bars: one gesture per bar (${meter()} beats).`) : L('Battue par temps : un geste par temps.', 'Beating in beats: one gesture per beat.'), 3200);
 }
-function replay() { resetMusic(); resetScore(); S.lastIctus = nowS(); S.ignoreGap = true; S.prepT = 0; LIGHT.look = null; ui.hideEnd(); toast(L('Nouvelle prise : levée, puis attaque.', 'New take: upbeat, then downbeat.')); }
-on('ended', () => setTimeout(() => ui.showEnd(), 2200));
+function replay() { resetMusic(); resetScore(); S.lastIctus = nowS(); S.ignoreGap = true; S.rate = S.targetRate = 1; S.corr = 1; S.prepT = 0; LIGHT.look = null; ui.hideEnd(); toast(L('Nouvelle prise : levée, puis attaque.', 'New take: upbeat, then downbeat.')); }
+on('ended', () => setTimeout(() => { if (S.phase === 'finished') ui.showEnd(); }, 2200));   // (pas d'écran de fin par-dessus une nouvelle prise lancée entre-temps)
 // à la mesure : si le geste dessine aussi les autres temps, on l'explique une fois (ils sont reconnus et ignorés)
 on('subbeat', () => { if ((S.subN || 0) === 6 && !S.subTold) { S.subTold = true; toast(L(`À la mesure, seul le premier temps compte : vos temps 2${meter() > 3 ? ', 3 et 4' : ' et 3'} sont reconnus et ignorés.`, `Conducting in bars, only the downbeat counts: your beats 2${meter() > 3 ? ', 3 and 4' : ' and 3'} are recognised and ignored.`), 5000, 0); } });
 /* ---------- menu-scénario ---------- */
@@ -413,4 +415,4 @@ if (SCN) {
   });
 }
 requestAnimationFrame(frame);
-window.__maestro = { S, ictus, setSection, TRACK, begin, processResults, toggleBeatMode, replay, A };
+window.__maestro = { S, ictus, setSection, TRACK, begin, processResults, toggleBeatMode, replay, A, emit, cutoff, barLen };
