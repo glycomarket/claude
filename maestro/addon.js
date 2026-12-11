@@ -15,6 +15,7 @@ import { installRehearsal } from './rehearsal.js';
 import { dressSheets } from './sheets.js';
 import { dressBoxes, updateBoxes, dressPodium, dressBalconies } from './boxes.js';
 import { dressAudience, updateAudience } from './audience.js';
+import { polishInstruments, updateShadowQuality } from './orchestra.js';
 import { startScenario } from './scenario.js';
 import { L, LANG } from '../js/i18n.js';
 import { MOBILE } from '../js/device.js';
@@ -150,6 +151,7 @@ function frame(ms) {
     try { dressSheets(window.__three.scene, window.__three.renderer); } catch (_) { }
     try { dressBoxes(window.__three.scene); } catch (e) { console.warn('loges', e); }
     try { dressPodium(window.__three.scene); } catch (e) { console.warn('estrade', e); }
+    try { polishInstruments(window.__three.scene); } catch (e) { console.warn('instruments', e); }
     if (URLQ.get('bois') !== '0') try { dressBalconies(window.__three.scene); } catch (e) { console.warn('balcons', e); }
     const audience = () => { if (URLQ.get('public') === '0') return; try { const a = dressAudience(window.__three.scene); window.__audience = a ? a.total : 0; } catch (e) { console.warn('public', e); } };
     if (URLQ.get('nochunk') === '1') audience();
@@ -157,6 +159,7 @@ function frame(ms) {
   }
   window.__pause3d = modal && frame.readyT && now - frame.readyT > 1.5;
   if (frame.perfDone && now - (frame.watchT || 0) > 1) { frame.watchT = now; watchMerged(); }
+  if (frame.perfDone && window.__three) updateShadowQuality(window.__three.scene, window.__qLevel || 'haute');   // ombres selon la qualité
   if (frame.perfDone && window.__three) { updateAudience.dt = dt; updateAudience(window.__three.camera, now, S.phase === 'finished' && nowS() - (S.finishT || 0) < 9); }   // public : détail, regards, applaudissements
   if (frame.perfDone && window.__three) { updateLOD(window.__three.camera); const ep = EP(); updateBoxes(ep && ep.S ? ep.S.house : 1); }   // fauteuils lointains simplifiés, lumières des loges
   if (!S.started) { if (S.mode === 'camera' && window.__render) window.__render(); ui.draw(now); return; }

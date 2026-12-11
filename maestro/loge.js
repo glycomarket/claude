@@ -327,6 +327,18 @@ export function buildLoge(scene, { pieces, mobile, AFFICHE, AFFICHE2 }) {
   /* --- pièce 6 × 3,2 × 6 m : sol, plafond, murs tendus de damas --- */
   add(new THREE.PlaneGeometry(6, 6).rotateX(-Math.PI / 2), M.floor, 0, 0, 0);
   add(new THREE.PlaneGeometry(6, 6).rotateX(Math.PI / 2), M.ceiling, 0, 3.2, 0);
+  {   // plafond mouluré : double cadre en staff, rosettes d'angle et rosace autour du plafonnier
+    const staff = new THREE.MeshStandardMaterial({ color: 0xc8b8a0, roughness: .86, side: THREE.DoubleSide });
+    const fr = [];
+    for (const [inset, w, h] of [[.55, .075, .032], [.72, .036, .02]]) {
+      const L = 6 - 2 * inset, y = 3.2 - h / 2;
+      fr.push(B(L, h, w, 0, y, -3 + inset), B(L, h, w, 0, y, 3 - inset), B(w, h, L, -3 + inset, y, 0), B(w, h, L, 3 - inset, y, 0));
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) fr.push(C(.055, .065, .022, sx * 2.28, 3.189, sz * 2.28, 0, 0, 0, 16));
+    fr.push(LA([[.0, -.062], [.12, -.06], [.14, -.05], [.2, -.046], [.22, -.031], [.28, -.03], [.3, -.015], [.34, -.012], [.37, 0]], .2, 3.2, -.2, 40));
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; fr.push(B(.05, .014, .02, .2 + Math.cos(a) * .25, 3.17, -.2 + Math.sin(a) * .25, 0, -a, 0)); }   // feuilles de la rosace
+    mesh(fr, staff, room, false, true);
+  }
   add(new THREE.PlaneGeometry(6, 2.1), M.wall, 0, 2.15, -3);
   add(new THREE.PlaneGeometry(6, 2.1), M.wall, -3, 2.15, 0, Math.PI / 2);
   add(new THREE.PlaneGeometry(6, 2.1), M.wall, 0, 2.15, 3, Math.PI);

@@ -15,10 +15,10 @@
    ● SPECTACLE — l'ancien jeu de lumières (gobos animés, pulsation, flash) choisi par votre nuance.
    Dès qu'un ingénieur lumière est connecté, il reprend la main.
    ===================================================================== */
-import { S, clamp, nowS, on, toast } from '../js/core.js';
+import { S, clamp, nowS, on, toast, PIECE } from '../js/core.js';
 import { NET } from '../js/network.js';
 import { L } from '../js/i18n.js';
-import { meter, currentBPM } from '../js/audio.js';
+import { meter, currentBPM, heardClock, A } from '../js/audio.js';
 
 const EP = () => window.__ep;
 export const LIGHT = { auto: true, look: null, style: 'concert' };
@@ -61,6 +61,11 @@ function concertStep(ep, bar, spot) {
   C.acc *= Math.exp(-dt * 2.4);
   // ---- couleur : selon le caractère de la musique, sur un premier temps, au plus toutes les 8 mesures ----
   const newBar = bar !== C.lastBar; if (newBar) C.lastBar = bar;
+  // partie écrite en cours (ex. « Pointillé » : la rencontre / les pointillés / le nouveau point) et finale du morceau
+  const tMus = heardClock(), parts = PIECE.parts || null;
+  let part = -1; if (parts) for (let i = 0; i < parts.length; i++) if (tMus >= parts[i][0]) part = i;
+  const dur = A.els && A.els[0] && isFinite(A.els[0].duration) ? A.els[0].duration : 0;
+  const finale = playing && dur > 20 && dur - tMus < 6;
   let want = C.pal || 'ambre';
   if (finished) want = 'blanc';
   else if (idle) want = 'ambre';
@@ -70,6 +75,12 @@ function concertStep(ep, bar, spot) {
       : C.loud > .7 ? (C.bright > .45 ? ['blanc', 'ambre'] : ['rouge', 'feu'])
       : C.bright > .55 ? ['ambre', 'rose'] : ['ambre', 'violet'];
     want = fam[Math.floor(Math.max(0, bar) / 8) % 2];
+    // morceau en plusieurs parties écrites : chaque partie a son ambiance (la musique raconte une histoire)
+    if (part >= 0) {
+      const P3 = [C.loud > .7 ? ['ambre', 'rouge'] : ['ambre', 'rose'], C.loud > .7 ? ['violet', 'rouge'] : ['cyan', 'violet'], C.loud > .55 ? ['blanc', 'ambre'] : ['ambre', 'blanc']];
+      const f = P3[part % 3]; want = f[Math.floor(Math.max(0, bar) / 8) % 2];
+    }
+    if (finale) want = 'blanc';                                     // dernières secondes : la lumière monte vers le blanc
   }
   if (want !== C.want) { C.want = want; C.wantT = now; }
   const stable = now - C.wantT > 1.2, longEnough = bar - C.palBar >= 4 || !C.pal || finished || idle;
@@ -82,8 +93,8 @@ function concertStep(ep, bar, spot) {
   const bpmF = clamp((currentBPM() || 100) / 100, .5, 2);
   Object.assign(r.gobo, live ? {
     back: true, floor: C.loud > .4, room: false,                  // (pas de motifs projetés sur le public)
-    mode: C.loud < .35 ? 'rotation' : C.loud < .7 ? 'balayage' : 'ballet',
-    pat: [1, 2, 4, 3][Math.floor(Math.max(0, bar) / 16) % 4]
+    mode: part === 1 ? 'balayage' : C.loud < .35 ? 'rotation' : C.loud < .7 ? 'balayage' : 'ballet',
+    pat: part >= 0 ? [4, 2, 1][part % 3] : [1, 2, 4, 3][Math.floor(Math.max(0, bar) / 16) % 4]
   } : { floor: false, room: false, back: true, mode: 'fixe', pat: 1 });
   // ---- niveaux cibles ----
   let tm, tb, th, thz, tw, tg, kh = 1.2;
@@ -99,6 +110,8 @@ function concertStep(ep, bar, spot) {
     tb = .14 + .4 * L0 + .1 * A0 + .14 * down + (fermata ? .06 : 0);  // faisceaux plus présents dans les tutti
     thz = .25 + .25 * L0; tw = .45 + .25 * L0 + .08 * Math.sin(vb / M * Math.PI / 2); tg = .14 + .4 * L0; th = .03;
     if (S.phase === 'paused') { tm = .78; tb = .12; }                 // coupure : la lumière reste, le son s'arrête
+    if (fermata) { tm = .6; tb = .08; tg = .08; }                       // point d'orgue : tout se suspend, la lumière se resserre sur le chef
+    if (finale) { tm = Math.max(tm, .96); tb = Math.max(tb, .5); tw = .85; }   // finale : plein feu
   } else if (prepping || (S.started && idle)) {                     // le chef est en place : la salle s'éteint doucement
     tm = .86; tb = .16; th = prepping ? .03 : .18; thz = .22; tw = .55; tg = .12; kh = .45;
   } else {                                                           // avant le concert : salle allumée, plateau chaud
@@ -118,7 +131,8 @@ function concertStep(ep, bar, spot) {
       const s = r.sec[id]; s.on = true;
       const ids = ['cordes', 'bois', 'cuivres', 'timbales'], i = ids.indexOf(id), M = meter() || 4, vb = window.__vb ?? 0;
       const wave = i < 0 || !live ? 0 : Math.pow(Math.max(0, Math.cos(2 * Math.PI * ((vb / M) - i / ids.length))), 3) * C.loud;   // balayage d'un pupitre à l'autre
-      const target = id === 'chef' ? .6 : sel ? (id === sel ? 1 : .2) : !live ? .4 : .26 + .45 * clamp(share[id] ?? .5, 0, 1) * (.6 + .4 * C.loud) + .35 * wave;
+      let target = id === 'chef' ? .6 : sel ? (id === sel ? 1 : .2) : !live ? .4 : .26 + .45 * clamp(share[id] ?? .5, 0, 1) * (.6 + .4 * C.loud) + .35 * wave;
+      if (fermata || prepping) target = id === 'chef' ? 1 : .18;        // levée, point d'orgue : tous les regards sur le chef
       ease(s, 'lvl', target, live ? 5 : 1.6);
     }
   }

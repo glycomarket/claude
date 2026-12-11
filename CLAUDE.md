@@ -56,6 +56,12 @@
 - Estrade du chef (`dressPodium`) : rambarde en U et feutre bordeaux. Chef (`animate.js`, patch `__mCond(…, Ke, Ge)`) :
   buste qui accompagne le temps et la nuance, regard et buste vers le pupitre en solo, inspiration à la levée, demi-tour
   et salut au public à la fin (l'orchestre salue avec lui) ; `window.__bodyTest` pour vérifier une pose.
+- Orchestre (`maestro/orchestra.js`) : cordes vernies (clearcoat .85, teinte propre à chaque instrument), laiton
+  moins miroir ; ombre du projecteur principal 4096 px en Ultra (2048 sinon). Gestes (`animate.js`) : arc de la phrase
+  de 4 mesures, archet plus long dans les forte, appui des cuivres sur le 1er temps, solo plus engagé, tempérament
+  individuel. Lumière : ambiance par partie écrite (`PIECE.parts`), levée et point d'orgue resserrés sur le chef,
+  finale en plein feu. Public : visage dessiné dans le shader (yeux, sourcils, nez, bouche), carrures variées.
+  Loge : plafond mouluré (double cadre, rosettes, rosace).
 - Fauteuils sans ombre projetée (61 % du passage d'ombre, invisible) ; `?seatshadow=1` pour comparer.
 - Tempo à la mesure : un vrai ralenti n'est plus pris pour des temps intermédiaires (gestes réguliers plus lents qu'une
   mesure acceptés) ; aucun point d'orgue tant que des gestes arrivent (`S.lastGestT`) ; après une coupure ou un arrêt,

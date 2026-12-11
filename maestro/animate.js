@@ -73,9 +73,12 @@ export function installAnimation() {
     const D = D0 - .035 * frac(ph * 7.31);
     const M = meter() || 4, f = frac(D), bar = frac(D / M), beatInBar = Math.floor(((D % M) + M) % M);
     const solo = S.section === sec ? 1 : 0;
+    const dynG = clamp((S.db + 18) / 21, 0, 1), indiv = .7 + .6 * frac(ph * 5.17);             // nuance, tempérament de chaque musicien
+    const phraseF = frac(D / (4 * M)), arc = Math.sin(phraseF * Math.PI);                        // arc de la phrase de 4 mesures
     const accent = Math.exp(-f * 6) * (beatInBar === 0 ? 1 : .45);
     const breathe = Math.sin(now * 1.25 + ph * 3.1) * .006 + Math.sin(now * .37 + ph) * .004;   // respiration et micro-mouvements au repos
-    let x = .02 + breathe + .025 * swell * E + .03 * ready + .018 * solo * E - .03 * cutPulse + .012 * gest * E, y = 0, z = 0;
+    let x = .02 + breathe + .025 * swell * E + .03 * ready + .03 * solo * E - .03 * cutPulse + .012 * gest * E, y = 0, z = 0;
+    x += .016 * arc * E * (.6 + .4 * dynG) * indiv;                                              // on se penche vers le sommet de la phrase
     if (S.phase === 'finished') {                                                               // accord final tenu, buste relevé…
       const t = now - condEnd; x -= .02;
       if (t > 3.9 && t < 5.8) x += .07 * Math.sin(Math.PI * (t - 3.9) / 1.9) * (.7 + .3 * frac(ph * 3.7));   // … puis l'orchestre salue avec le chef
@@ -87,17 +90,20 @@ export function installAnimation() {
       y += Math.sin(D * Math.PI / M + ph) * .02 * E;
       z += Math.sin(D * Math.PI * .5 + ph) * .012 * E;
       if (H.type === 'trumpet' || H.type === 'trombone') x -= .035 * E * clamp((S.db + 6) / 9, 0, 1);   // pavillon levé dans les forte
+      if (H.type !== 'flute' && H.type !== 'clarinet') x += .022 * Math.exp(-bar * M * 4) * E * clamp((S.db + 8) / 10, 0, 1);   // cuivres : appui sur le 1er temps dans les forte
+      else z += Math.sin(phraseF * Math.PI * 2 + ph) * .01 * E * indiv;                          // bois : le corps dessine la phrase
       if (H.type === 'horn' || H.type === 'tuba') z += Math.sin(bar * Math.PI * 2 + ph) * .012 * E;
     } else if (H.type === 'piano' || H.type === 'bass') {
-      x += .03 * accent * E; z += Math.sin(bar * Math.PI * 2 + ph) * .025 * E; y += Math.sin(D * .5 + ph) * .015 * E;
+      x += .03 * accent * E; z += Math.sin(bar * Math.PI * 2 + ph) * .025 * E * (.7 + .6 * dynG); y += Math.sin(D * .5 + ph) * .015 * E;
     } else {                                                                                   // cordes : le buste suit l'archet
       const stroke = bowPos(D) * E;
-      y += stroke * .05 * amp; z += stroke * .03 * amp; x += .03 * accent * E * amp + Math.sin(bar * Math.PI * 2 + ph) * .015 * E;
+      y += stroke * (.04 + .025 * dynG) * amp * indiv; z += stroke * .03 * amp; x += .03 * accent * E * amp + Math.sin(bar * Math.PI * 2 + ph) * .015 * E * indiv;
     }
     return e.set(x, y, z);
   };
   // archet : course réduite (la main de l'avatar est figée dans la pose) et compensée par le buste
-  window.__mBow = (H, D0) => { const E = en[SEC[H.type] || 'violons'] ?? .1, D = D0 - .035 * frac((H.phase || 0) * 7.31); return bowPos(D) * .09 * (.35 + .65 * E); };
+  // longueur d'archet selon la nuance : coups larges dans les forte, archet serré dans les piano
+  window.__mBow = (H, D0) => { const E = en[SEC[H.type] || 'violons'] ?? .1, D = D0 - .035 * frac((H.phase || 0) * 7.31), dyn = clamp((S.db + 18) / 21, 0, 1); return bowPos(D) * (.06 + .055 * dyn) * (.35 + .65 * E); };
 
   /* ---------------- le chef ---------------- */
   // points des temps (côté, hauteur) pour la main droite : côté > 0 = sa droite (schémas classiques)

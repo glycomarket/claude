@@ -66,7 +66,7 @@ function Builder() {
 }
 const WHITE = [1, 1, 1], SHIRT = [.92, .9, .86];
 // visage : orbites et dessous du nez un peu plus sombres, lèvres plus rouges (le public regarde vers −z)
-const face = n => n[2] < -.55 && Math.abs(n[0]) < .5 ? (n[1] > .02 && n[1] < .3 ? [.86, .82, .8] : n[1] < -.4 && n[1] > -.6 ? [.98, .84, .82] : WHITE) : WHITE;
+const face = () => WHITE;              // (traits du visage dessinés dans le shader, voir FACE)
 
 // silhouette détaillée (≈ 650 triangles), pour les rangs proches de la caméra
 function personHigh() {
@@ -142,6 +142,9 @@ void maestroAnim( inout vec3 p, inout vec3 n ) {
   }
 }
 `;
+const FACE = `varying vec3 vAud; varying float vAPart; varying float vAMask;
+float mEll( vec2 p, vec2 c, vec2 r ) { vec2 d = ( p - c ) / r; return 1.0 - smoothstep( .55, 1.0, dot( d, d ) ); }
+`;
 const LOD_D = { ultra: 18, haute: 12, fluide: 8, eco: 0 };   // distance (m) jusqu'à laquelle les silhouettes sont détaillées
 let BLOCKS = [], CLAP = 0, MAT = null;
 
@@ -180,9 +183,24 @@ export function dressAudience(scene) {
           vec3 skinC = ${pickGLSL(SKINS, 'hA')}; vec3 hairC = ${pickGLSL(HAIR, 'hB')};
           vColor *= aMask > 2.5 ? ( mHash( 9.7 ) < .55 ? vec3( 1.0 ) : instanceColor.xyz ) : aMask > 1.5 ? hairC : aMask > .5 ? instanceColor.xyz : skinC; }`)   // chemise blanche ou haut de la même couleur (robe, pull)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 mPos = position; maestroAnim( mPos, objectNormal );')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = mPos;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = mPos; vAud = position; vAPart = aPart; vAMask = aMask;');
+    sh.vertexShader = 'varying vec3 vAud; varying float vAPart; varying float vAMask;\n' + sh.vertexShader;
+    // visage dessiné au pixel (yeux, sourcils, ombre du nez, bouche) dans le repère de la tête : aucun triangle en plus
+    sh.fragmentShader = FACE + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      if ( vAMask < .5 && vAPart > .5 && vAPart < 1.5 && vAud.y > 1.12 ) {
+        vec3 q = vAud - vec3( 0.0, 1.19, .105 );
+        if ( q.z < -.045 ) {
+          vec2 p = vec2( abs( q.x ), q.y );
+          float eye = mEll( p, vec2( .031, .012 ), vec2( .0115, .0062 ) ), brow = mEll( p, vec2( .034, .033 ), vec2( .018, .0034 ) );
+          float nose = mEll( vec2( q.x, q.y ), vec2( 0.0, -.022 ), vec2( .009, .014 ) ), mouth = mEll( vec2( q.x, q.y ), vec2( 0.0, -.053 ), vec2( .02, .0042 ) );
+          diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( .14, .1, .09 ), eye * .9 );
+          diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( .4, .3, .24 ), brow * .75 );
+          diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( .82, .76, .74 ), nose * .5 );
+          diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( .78, .46, .44 ), mouth * .8 );
+        }
+      }`);
   };
-  mat.customProgramCacheKey = () => 'maestro-audience-2';
+  mat.customProgramCacheKey = () => 'maestro-audience-3';
 
   let seed = 20241225;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -201,8 +219,8 @@ export function dressAudience(scene) {
     list.forEach((i, j) => {
       s.getMatrixAt(i, m);
       // petites différences de taille et d'orientation : personne n'est assis exactement pareil
-      const sc = .92 + rnd() * .14, yaw = (rnd() - .5) * .22;
-      v.makeRotationY(yaw); v.scale({ x: sc, y: sc * (.96 + rnd() * .08), z: sc }); v.setPosition((rnd() - .5) * .04, 0, (rnd() - .5) * .04);
+      const sc = .92 + rnd() * .14, yaw = (rnd() - .5) * .22, wf = .9 + rnd() * .22;          // taille, orientation, carrure
+      v.makeRotationY(yaw); v.scale({ x: sc * wf, y: sc * (.96 + rnd() * .08), z: sc * (.95 + .1 * wf) }); v.setPosition((rnd() - .5) * .04, 0, (rnd() - .5) * .04);
       m.multiply(v); im.setMatrixAt(j, m);
       const c = CLOTHES[Math.floor(rnd() * CLOTHES.length)], k = .8 + rnd() * .4;
       im.instanceColor.setXYZ(j, c[0] * k, c[1] * k, c[2] * k);
