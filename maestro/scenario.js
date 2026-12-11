@@ -54,7 +54,7 @@ const CSS = `
 #mScn input{min-height:42px;padding:0 12px;border-radius:10px;border:1px solid rgba(233,199,123,.3);background:rgba(0,0,0,.45);color:#e9c77b;font:500 16px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;width:150px}
 #mScn .tags{position:absolute;inset:0;pointer-events:none}
 #mScn .tag{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;padding:8px 12px;border-radius:10px;background:rgba(12,9,10,.8);border:1px solid rgba(233,199,123,.35);text-align:center;white-space:nowrap;transition:border-color .2s,background .2s}
-#mScn .tag b{display:block;font:italic 500 18px 'Cormorant Garamond',serif;color:#fff7e6}#mScn .tag small{font:400 11px Inter,sans-serif;color:#a99a88}#mScn .tag.on{border-color:#e9c77b;background:rgba(60,40,15,.85)}
+#mScn .tag b{display:block;font:italic 500 18px 'Cormorant Garamond',serif;color:#fff7e6}#mScn .tag small{display:block;font:400 11px Inter,sans-serif;color:#a99a88}#mScn .tag.on{border-color:#e9c77b;background:rgba(60,40,15,.85)}
 #mScn .note{font:400 12px Inter,sans-serif;color:#a99a88}
 body:has(#mScn) #mToast{bottom:auto!important;top:max(70px,env(safe-area-inset-top))!important}
 @media (max-width:760px){#mScn .cards{grid-template-columns:1fr 1fr}#mScn .grid2{grid-template-columns:1fr}#mScn .panel{padding:12px 12px 10px}#mScn h2{margin-bottom:8px}#mScn .card{min-height:0}#mScn .card small{display:none}}
@@ -188,7 +188,7 @@ export function startScenario(api) {
   const proj = new THREE.Vector3();
   function placeTags() {
     if (step !== 'bureau') { tags.innerHTML = ''; return; }
-    if (!tags.children.length) tags.innerHTML = R.books.map(g => { const p = api.pieces[g.userData.piece]; return `<div class="tag" data-p="${p.id}"><b>${p.title.length > 30 ? p.title.slice(0, 28) + '…' : p.title}</b><small>${p.subtitle}</small></div>`; }).join('');
+    if (!tags.children.length) tags.innerHTML = R.books.map(g => { const p = api.pieces[g.userData.piece]; return `<div class="tag" data-p="${p.id}"><b>${p.title.length > 30 ? p.title.slice(0, 28) + '…' : p.title}</b><small>${p.subtitle}</small>${p.info ? `<small>${p.info}</small>` : ''}</div>`; }).join('');
     R.books.forEach((g, i) => { const el = tags.children[i]; proj.set(g.position.x, g.position.y + .06, g.position.z - .2).project(cam); el.style.left = (proj.x * .5 + .5) * innerWidth + 'px'; el.style.top = (-proj.y * .5 + .5) * innerHeight + 'px'; el.classList.toggle('on', g.userData.piece === choice.piece); el.onclick = () => choosePiece(g.userData.piece); });
   }
 

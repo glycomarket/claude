@@ -12,6 +12,7 @@ function regularBeats(t0, beat, n, back = 0) { const out = []; for (let i = -bac
 export const PIECES = {
   valse: {
     id: 'valse', title: 'La Valse de Noël', subtitle: L('Valse · 3/4 · ♩ = 180', 'Waltz · 3/4 · ♩ = 180'), composer: L('Enregistrement de l’orchestre', 'Orchestra recording'),
+    info: L('Orchestre symphonique · env. 2 min', 'Symphony orchestra · approx. 2 min'),
     url: 'valse.mp3', meter: 3, oneUnit: 3,            // « battue à 1 temps » = une mesure par geste
     // grille mesurée : 1er temps fort à 11,798 s, mesure = 0,99846 s
     beats: regularBeats(11.798, 0.99846 / 3, 3 * 125, 33), downbeat: 33,
@@ -22,6 +23,7 @@ export const PIECES = {
   },
   pointille: {
     id: 'pointille', title: 'Une heureuse histoire écrite en pointillé…', subtitle: 'Brass band · 4/4 · ♩ ≈ 110 → 88 → 80', composer: L('Dorian Bedu — à Zoé', 'Dorian Bedu — for Zoé'),
+    info: L('Dorian Bedu · en 3 parties · env. 5 min', 'Dorian Bedu · in 3 parts · approx. 5 min'),
     url: 'music/pointille/pointille.mp3', meter: 4, oneUnit: 1,  // un geste par temps
     beats: POINTILLE_BEATS, downbeat: 2, synth: false, layout: 'brass',   // intro en 2/4 (14 temps) puis 4/4
     sections: { violons: L('Trompettes', 'Trumpets'), bois: L('Cors', 'Horns'), cuivres: 'Trombones', violoncelles: L('Tuba & percus.', 'Tuba & perc.') },
