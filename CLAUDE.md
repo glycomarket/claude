@@ -42,9 +42,13 @@
   d'instances (fauteuils : 5 M des 6,8 M de triangles) en blocs 12×10×12 m pour l'élimination hors champ ; fusion du
   décor fixe par matériau et zone de 16 m (garde-fou : défusion si une pièce bouge ou si un parent est masqué) ;
   précompilation des shaders. `?nochunk=1` / `?nomerge=1` pour comparer. Moteur exposé : `window.__three`.
-- Public (`maestro/audience.js`, appelé après `chunkInstances`) : ≈ 4 fauteuils sur 5 occupés (≈ 1 500 silhouettes de
-  ≈ 250 triangles), un maillage instancié par bloc de fauteuils, sans ombre ; tenue = `instanceColor`, peau et cheveux
-  tirés dans le shader (`aMask`, `gl_InstanceID`). `?public=0` pour comparer.
+- Public (`maestro/audience.js`, appelé après `chunkInstances`) : ≈ 4 fauteuils sur 5 occupés (≈ 1 500 personnes), un
+  maillage instancié par bloc de fauteuils, sans ombre. Silhouette détaillée (≈ 700 triangles : buste arrondi, membres,
+  mains, visage, oreilles, cheveux courts/longs) jusqu'à 18/12/8 m (Ultra/Haute/Fluide, jamais en Éco), simplifiée
+  (≈ 250) au-delà (`updateAudience`). Tenue = `instanceColor` ; peau, cheveux, chemise tirés dans le shader (`aMask`,
+  `aPart`, `gl_InstanceID`) ; respiration, regards et applaudissements en fin de morceau calculés dans le shader
+  (`uTime`, `uClap`). Attention : dans `onBeforeCompile` les `#include` ne sont pas encore développés → remplacer
+  les directives elles-mêmes. `?public=0` pour comparer.
 - Tours de loges (`maestro/boxes.js`) : rampes laiton, rainures de parapet, spots encastrés sous les plafonds de loge,
   filets LED verticaux (4 maillages fusionnés, constructeurs de la maquette r169) ; allumage lié à `house` (`updateBoxes`).
 - Diagnostic (`maestro/diag.js`) : carte graphique réelle (logiciel / intégrée / dédiée), touche D ou badge « Image ».

@@ -14,7 +14,7 @@ import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, nowS, toast, on, emit, URLQ 
 import { installRehearsal } from './rehearsal.js';
 import { dressSheets } from './sheets.js';
 import { dressBoxes, updateBoxes } from './boxes.js';
-import { dressAudience } from './audience.js';
+import { dressAudience, updateAudience } from './audience.js';
 import { startScenario } from './scenario.js';
 import { L, LANG } from '../js/i18n.js';
 import { MOBILE } from '../js/device.js';
@@ -155,6 +155,7 @@ function frame(ms) {
   }
   window.__pause3d = modal && frame.readyT && now - frame.readyT > 1.5;
   if (frame.perfDone && now - (frame.watchT || 0) > 1) { frame.watchT = now; watchMerged(); }
+  if (frame.perfDone && window.__three) { updateAudience.dt = dt; updateAudience(window.__three.camera, now, S.phase === 'finished' && nowS() - (S.finishT || 0) < 9); }   // public : détail, regards, applaudissements
   if (frame.perfDone && window.__three) { updateLOD(window.__three.camera); const ep = EP(); updateBoxes(ep && ep.S ? ep.S.house : 1); }   // fauteuils lointains simplifiés, lumières des loges
   if (!S.started) { if (S.mode === 'camera' && window.__render) window.__render(); ui.draw(now); return; }
   tempoStep(dt, now);
