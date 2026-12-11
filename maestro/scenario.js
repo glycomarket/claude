@@ -11,6 +11,13 @@
    ===================================================================== */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
 import { buildLoge, DX } from './loge.js';
 import { S, PIECE } from '../js/core.js';
 import { L, LANG, setLang } from '../js/i18n.js';
@@ -91,6 +98,40 @@ export function startScenario(api) {
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(renderer), .04).texture; scene.environmentIntensity = .3; pm.dispose();
   const cam = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, .05, 40);
   const R = buildLoge(scene, { pieces: api.pieces, mobile, AFFICHE, AFFICHE2 });
+  // ---------- post-traitement de la loge (ordinateur avec vraie carte graphique) ----------
+  // occlusion ambiante (ombres de contact sous les meubles, dans les angles et les moulures), halo des ampoules,
+  // vignettage. Rendu à la demande : coûte seulement aux images dessinées ; abandonné si les images deviennent lentes.
+  let composer = null, slow = 0, lastDraw = 0;
+  {
+    let soft = false, qPref = '';
+    try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); soft = /swiftshader|llvmpipe|software|basic render|softpipe/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (_) { }
+    try { qPref = localStorage.getItem('maestro-q') || ''; } catch (_) { }
+    const off = /[?&]nopost=1/.test(location.search) || (!/[?&]post=1/.test(location.search) && (mobile || soft || qPref === 'eco' || qPref === 'fluide'));
+    if (!off) {
+      try {
+        const pr = renderer.getPixelRatio(), rt = new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, { type: THREE.HalfFloatType, samples: 4 });
+        composer = new EffectComposer(renderer, rt);
+        composer.addPass(new RenderPass(scene, cam));
+        const ao = new GTAOPass(scene, cam, innerWidth, innerHeight); ao.blendIntensity = .9;
+        ao.updateGtaoMaterial({ radius: .18, distanceExponent: 1.4, thickness: .6, scale: 1, samples: 12 });
+        // les lueurs (sprites additifs) et objets transparents ne doivent pas assombrir l'occlusion
+        const ov = ao.overrideVisibility.bind(ao);
+        ao.overrideVisibility = function () { ov(); this.scene.traverse(o => { const m = o.material; if (o.isSprite || o.userData.noAO || (m && !Array.isArray(m) && m.transparent && !m.depthWrite)) o.visible = false; }); };
+        composer.addPass(ao);
+        composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .24, .35, 1.15));
+        composer.addPass(new OutputPass());
+        const vig = new ShaderPass(VignetteShader); vig.uniforms.offset.value = .92; vig.uniforms.darkness.value = 1.1; composer.addPass(vig);
+      } catch (e) { console.warn('loge : post-traitement indisponible', e); composer = null; }
+    }
+  }
+  const draw = now => {
+    if (composer) {
+      // garde-fou : 8 images de suite à plus de 55 ms en mouvement → retour au rendu direct
+      if (lastDraw && now - lastDraw < 120) { slow = now - lastDraw > 55 ? slow + 1 : 0; if (slow > 8) { composer.dispose(); composer = null; } }
+      lastDraw = now;
+    }
+    composer ? composer.render() : renderer.render(scene, cam);
+  };
   try {   // couvertures et cartels repeints dès que les polices du site sont prêtes
     Promise.all([`italic 600 70px "Cormorant Garamond"`, `500 30px "Cormorant Garamond"`, `600 20px Inter`].map(f => document.fonts.load(f))).then(() => { if (alive) { R.fontsReady(); need = 3; } }).catch(() => { });
   } catch (_) { }
@@ -133,11 +174,11 @@ export function startScenario(api) {
       lastIdle = now; const k = now / 1000; cam.position.set(base.x + Math.sin(k * .37) * .012, base.y + Math.sin(k * .51) * .008, base.z); cam.lookAt(tgt); moving = true;
     }
     if (shadows) renderer.shadowMap.needsUpdate = true;
-    if (moving || need > 0) { if (need > 0) need--; renderer.render(scene, cam); placeTags(); }
+    if (moving || need > 0) { if (need > 0) need--; draw(now); placeTags(); }
   }
   raf = requestAnimationFrame(loop);
   addEventListener('resize', onResize);
-  function onResize() { renderer.setSize(innerWidth, innerHeight); frameCam(); need = 2; }
+  function onResize() { renderer.setSize(innerWidth, innerHeight); composer && composer.setSize(innerWidth, innerHeight); frameCam(); need = 2; }
 
   // ---------- interaction avec les partitions (clic sur une couverture) ----------
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
@@ -160,7 +201,7 @@ export function startScenario(api) {
   const ROLES = [
     ['solo', L('Diriger', 'Conduct'), L('Seul en scène ; la lumière suit la musique.', 'Alone on stage; the lights follow the music.')],
     ['chef', L('Diriger à deux', 'Conduct as a duo'), L('Un ingénieur lumière vous rejoint (autre PC).', 'A lighting engineer joins (another PC).')],
-    ['regie', L('Régie lumière', 'Lighting desk'), L('Projecteurs, couleurs, effets — pour le chef.', 'Spotlights, colours, effects — for the conductor.')],
+    ['regie', L('Régie lumière', 'Lighting desk'), L('Projecteurs, couleurs, effets — seul sur la musique, ou avec un chef.', 'Spotlights, colours, effects — alone with the music, or with a conductor.')],
     ['listen', L('Écouter', 'Listen'), L('L’orchestre joue seul, installez-vous.', 'The orchestra plays on its own.')]
   ];
   const back = fn => { const el = panel.querySelector('#scBack'); if (el) el.onclick = fn; };
@@ -174,11 +215,11 @@ export function startScenario(api) {
       choice.role = b.dataset.r; panel.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x === b));
       panel.querySelector('#scNext1').textContent = nextLabel() + ' →'; panel.querySelector('#scNote1').textContent = nextNote();
     });
-    panel.querySelector('#scNext1').onclick = () => (choice.role === 'regie' ? showMiroir() : showBureau());
+    panel.querySelector('#scNext1').onclick = () => showBureau();
   }
-  // la régie ne choisit pas l'œuvre (elle suit le chef) : elle va directement au miroir
-  function nextLabel() { return choice.role === 'regie' ? L('Au miroir', 'To the mirror') : L('Au bureau', 'To the desk'); }
-  function nextNote() { return choice.role === 'regie' ? L('La partition est celle du chef : vous la recevrez en vous connectant.', 'The score is the conductor’s: you will receive it once connected.') : L('Choisissez, puis passez au bureau.', 'Choose, then go to the desk.'); }
+  // la régie choisit aussi l'œuvre (régie seule) ; avec un chef connecté, c'est la sienne qui est jouée
+  function nextLabel() { return L('Au bureau', 'To the desk'); }
+  function nextNote() { return choice.role === 'regie' ? L('Choisissez le morceau à éclairer ; avec un chef connecté, c’est le sien qui compte.', 'Pick the piece to light; with a conductor connected, theirs is used.') : L('Choisissez, puis passez au bureau.', 'Choose, then go to the desk.'); }
   function closeBooks() { R.books.forEach(g => { g.userData.open = 0; g.userData.hover = false; }); }
   function showBureau() {
     step = 'bureau'; dots(); panel.classList.add('hide'); tags.innerHTML = ''; closeBooks();
@@ -222,7 +263,7 @@ export function startScenario(api) {
           <div><div class="lbl">${L('Direction', 'Conducting with')}</div>${seg('scMode', [['cam', L('Caméra', 'Camera'), L('deux mains', 'both hands')], ['mouse', mobile ? L('Doigt', 'Finger') : L('Souris', 'Mouse'), mobile ? L('écran tactile', 'touchscreen') : L('et clavier (J)', 'and keyboard (J)')]], choice.mode)}</div>
           <div><div class="lbl">${L('Niveau', 'Level')}</div>${seg('scLevel', [['debutant', L('Débutant', 'Beginner')], ['musicien', L('Musicien', 'Musician')], ['maestro', 'Maestro']], choice.level)}</div>` : ''}
           ${mobile && conductor ? `<div><div class="lbl">${L('Image', 'Picture')}</div>${seg('scPrio', [['fluide', L('Fluidité', 'Smoothness')], ['nette', L('Netteté max', 'Max sharpness')]], choice.prio)}</div>` : ''}
-          ${duo ? `<div><div class="lbl">${L('Salle à deux', 'Two-player room')}</div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input id="scRoom" placeholder="MAES-4281" maxlength="9" value="${choice.room || ''}"><button class="btn" id="scCreate">${L('Créer', 'Create')}</button><span class="note" id="scRoomNote">${api.roomInfo ? api.roomInfo() : L('L’un crée, l’autre saisit le même code.', 'One creates, the other enters the same code.')}</span></div></div>` : ''}
+          ${duo ? `<div><div class="lbl">${L('Salle à deux', 'Two-player room')}</div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input id="scRoom" placeholder="MAES-4281" maxlength="9" value="${choice.room || ''}"><button class="btn" id="scCreate">${L('Créer', 'Create')}</button><span class="note" id="scRoomNote">${api.roomInfo && api.roomInfo() ? api.roomInfo() : choice.role === 'regie' ? L('Sans code : l’orchestre joue seul, la lumière est à vous.', 'No code: the orchestra plays alone, the lighting is yours.') : L('L’un crée, l’autre saisit le même code.', 'One creates, the other enters the same code.')}</span></div></div>` : ''}
           ${choice.role === 'regie' ? `<div><div class="lbl">${L('Écrans', 'Screens')}</div>${seg('scTwo', [['0', L('Un écran', 'One screen')], ['1', L('Deux écrans', 'Two screens'), L('console sur l’écran HDMI', 'console on the HDMI screen')]], choice.twoScreens ? '1' : '0')}</div>` : ''}
         </div>
         <div class="row"><button class="btn" id="scBack">← ${L('Retour', 'Back')}</button>${conductor ? `<button class="btn" id="scReh">${L('Répétition guidée · 1 min', 'Guided rehearsal · 1 min')}</button>` : ''}<button class="cta" id="scNext3">${L('Vers la scène', 'To the stage')} →</button></div>`;
@@ -233,10 +274,10 @@ export function startScenario(api) {
       const rc = panel.querySelector('#scCreate');
       if (rc) rc.onclick = async () => { try { const c = await api.hostRoom(choice.role, panel.querySelector('#scRoom').value); panel.querySelector('#scRoom').value = c; choice.room = c; choice.host = true; panel.querySelector('#scRoomNote').textContent = L('Code créé — donnez-le à l’autre poste.', 'Code created — give it to the other PC.'); } catch (e) { panel.querySelector('#scRoomNote').textContent = e.message; } };
       const ri = panel.querySelector('#scRoom'); if (ri) ri.oninput = () => { const v = ri.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''); if (v !== ri.value) ri.value = v; choice.room = v; choice.host = false; };
-      back(() => (choice.role === 'regie' ? showLoge() : showBureau()));
+      back(() => showBureau());
       const rh = panel.querySelector('#scReh'); if (rh) rh.onclick = () => enter(true);
       panel.querySelector('#scNext3').onclick = () => {
-        if (duo && !String(choice.room || '').trim() && !api.roomInfo()) {   // à deux, il faut un code de salle commun
+        if (choice.role === 'chef' && !String(choice.room || '').trim() && !api.roomInfo()) {   // diriger à deux : il faut un code de salle commun
           const n = panel.querySelector('#scRoomNote'); n.textContent = L('Créez un code, ou saisissez celui de l’autre poste.', 'Create a code, or enter the other PC’s code.'); n.style.color = '#f3c46b';
           const inp = panel.querySelector('#scRoom'); inp.focus(); inp.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 260 });
           return;
@@ -277,6 +318,7 @@ export function startScenario(api) {
   function dispose() {
     alive = false; cancelAnimationFrame(raf); removeEventListener('resize', onResize); window.__scnKey = null;
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach(x => { for (const k in x) if (x[k] && x[k].isTexture) x[k].dispose(); x.dispose(); }); });
+    try { composer && composer.dispose(); } catch (_) { }
     renderer.dispose(); try { renderer.forceContextLoss(); } catch (_) { } root.remove(); st0.remove();
     api.done && api.done();
   }

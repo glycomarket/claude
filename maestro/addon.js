@@ -13,6 +13,7 @@
 import { S, PIECE, SECTIONS, SEC_NAME, clamp, lerp, nowS, toast, on, emit, URLQ } from '../js/core.js';
 import { installRehearsal } from './rehearsal.js';
 import { dressSheets } from './sheets.js';
+import { dressBoxes, updateBoxes } from './boxes.js';
 import { startScenario } from './scenario.js';
 import { L, LANG } from '../js/i18n.js';
 import { MOBILE } from '../js/device.js';
@@ -70,6 +71,14 @@ function begin(kind, opts = {}) {
   if (kind === 'auto') { S.targetRate = 1; setTimeout(startPlaying, 700); toast(L('Pilote automatique : l’orchestre joue au tempo écrit.', 'Autopilot: the orchestra plays at the written tempo.')); }
   else if (kind === 'cam') { if (S.mode !== 'camera' && !TRACK.starting) { TRACK.starting = true; startCamera().finally(() => { TRACK.starting = false; }); } }   // (jamais d'arrêt par un second clic)
   else if (kind === 'mouse') { toast(L(`Battez dans la zone dorée (ou touche J), ${S.beatMode === 'mesure' ? 'un geste par mesure' : 'un geste par temps'} (T pour changer)${S.level === 'debutant' ? ' : l’orchestre part dès le premier geste.' : ' : un premier geste de levée, l’orchestre attaque au suivant.'}`, `Beat in the golden zone (or J key), ${S.beatMode === 'mesure' ? 'one gesture per bar' : 'one gesture per beat'} (T to switch)${S.level === 'debutant' ? ': the orchestra starts on your first gesture.' : ': a first upbeat gesture, the orchestra comes in on the next.'}`), 6500); }
+  else if (S.role === 'regie' && opts.solo) {
+    window.__noChef = true;
+    // INGÉNIEUR LUMIÈRE SEUL : pas de chef, l'orchestre joue l'enregistrement au tempo écrit, la lumière est à vous
+    S.remote = false; S.auto = true; S.targetRate = 1; setTimeout(startPlaying, 900);
+    ui.regieGuide && ui.regieGuide();
+    if (opts.twoScreens) openConsoleScreen();
+    toast(L('Régie seule : l’orchestre joue le morceau, la lumière est entièrement à vous (console en bas, cues, palettes, gobos).', 'Solo lighting desk: the orchestra plays the piece, the lighting is all yours (console at the bottom, cues, palettes, gobos).'), 7000);
+  }
   else if (S.role === 'regie') {
     ui.regieGuide && ui.regieGuide();
     if (opts.twoScreens) openConsoleScreen();
@@ -136,11 +145,12 @@ function frame(ms) {
   if (frame.perfT && !frame.perfDone && now - frame.perfT > 1) {
     frame.perfDone = true;
     try { dressSheets(window.__three.scene, window.__three.renderer); } catch (_) { }
+    try { dressBoxes(window.__three.scene); } catch (e) { console.warn('loges', e); }
     if (URLQ.get('nochunk') !== '1') { const T3 = window.__three; chunkInstances(T3.scene); if (URLQ.get('nomerge') !== '1') mergeStatic(T3.scene); seatLOD(T3.scene); precompile(T3.renderer, T3.scene, T3.camera).then(() => window.__render && window.__render()); window.__perf = PERF; }
   }
   window.__pause3d = modal && frame.readyT && now - frame.readyT > 1.5;
   if (frame.perfDone && now - (frame.watchT || 0) > 1) { frame.watchT = now; watchMerged(); }
-  if (frame.perfDone && window.__three) updateLOD(window.__three.camera);   // fauteuils lointains simplifiés
+  if (frame.perfDone && window.__three) { updateLOD(window.__three.camera); const ep = EP(); updateBoxes(ep && ep.S ? ep.S.house : 1); }   // fauteuils lointains simplifiés, lumières des loges
   if (!S.started) { if (S.mode === 'camera' && window.__render) window.__render(); ui.draw(now); return; }
   tempoStep(dt, now);
   if (S.phase === 'playing' || S.phase === 'fermata') { readBands(); const b = currentBPM(); if (S.phase === 'playing' && !S.auto) { S.bpmMin = Math.min(S.bpmMin ?? 999, b); S.bpmMax = Math.max(S.bpmMax ?? 0, b); S.dbMin = Math.min(S.dbMin, S.db); S.dbMax = Math.max(S.dbMax, S.db); } }
@@ -315,7 +325,8 @@ installAnimation();
 buildScore();
 S.prio = (() => { let p = URLQ.get('prio'); try { p = p || localStorage.getItem('maestro-prio'); } catch (_) { } return p === 'nette' ? 'nette' : 'fluide'; })();
 let reh = null;
-const START_MODE = URLQ.get('mode') === 'mouse' || (MOBILE && URLQ.get('mode') !== 'cam') ? 'mouse' : 'cam';
+// caméra uniquement si on l'a demandée (paramètre ?mode=cam ou dernier choix du joueur) : jamais allumée par défaut
+const START_MODE = (() => { const q = URLQ.get('mode'); if (q === 'cam' || q === 'mouse') return q; try { return localStorage.getItem('maestro-mode') === 'cam' && !MOBILE ? 'cam' : 'mouse'; } catch (_) { return 'mouse'; } })();
 ui = buildUI({ embed: EMBED || SCN, scenario: SCN, mobile: MOBILE, setPrio: p => setPrio(p), preload: () => preloadTracking(), onPreload, rehearse: m => { begin(m); reh && reh.start(m === 'cam'); }, firstTime: () => reh && reh.firstTime(), toggleDiag: () => window.__toggleDiag && window.__toggleDiag(), startMode: URLQ.get('mode') === 'mouse' || (MOBILE && URLQ.get('mode') !== 'cam') ? 'mouse' : 'cam', begin, setSection, padSample, hostRoom, joinRoom, loadStems, PIECES, toggleBeatMode: m => toggleBeatMode(m), replay: () => replay() });
 reh = installRehearsal({ setSection });
 if (!S.beatMode) S.beatMode = beatModeDefault(); ui.syncBeatMode(); applyRoleUI();
@@ -381,12 +392,13 @@ if (SCN) {
     roomInfo: () => (NET.code ? L(`Salle ${NET.code} · `, `Room ${NET.code} · `) + (NET.conn ? L('connectée', 'connected') : L('en attente de l’autre poste', 'waiting for the other PC')) : ''),
     ready: () => !!window.__musReady,
     apply: c => {
+      if (c.role === 'solo' || c.role === 'chef') { try { localStorage.setItem('maestro-mode', c.mode); } catch (_) { } }
       S.role = c.role; if (c.beat) setBeatMode(c.beat); if (c.level) S.level = c.level; ui.syncBeatMode(); applyRoleUI();
       if ((c.role === 'chef' || c.role === 'regie') && c.room && !c.host && !NET.code) joinRoom(c.role, c.room).catch(() => { });
     },
     begin: (c, rehearsal) => {
       if (c.role === 'listen') { S.role = 'solo'; begin('auto'); }
-      else if (c.role === 'regie') begin('regie', { twoScreens: c.twoScreens });
+      else if (c.role === 'regie') begin('regie', { twoScreens: c.twoScreens, solo: !String(c.room || '').trim() && !NET.code });   // sans code : l'orchestre joue seul
       else if (rehearsal) { begin(c.mode); reh.start(c.mode === 'cam'); }
       else begin(c.mode);
     }

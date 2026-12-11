@@ -161,7 +161,7 @@ export async function startCamera() {
 function cameraOn() {
   S.mode = 'camera'; T.running = true; T.busy = false; $('cam').classList.add('on'); $('bCam').textContent = L('Arrêter la caméra', 'Stop camera');
   fbx.reset(); fby.reset(); fdyn.reset();
-  toast(L('Caméra active — reculez à 1,5-2 m, buste et bras visibles. Main DROITE : battez la mesure. Main GAUCHE : de bas en haut = nuance, de gauche à droite = pupitre (Tutti au centre), poing = coupure.', 'Camera on — step back 1.5-2 m, chest and arms in view. RIGHT hand: beat time. LEFT hand: low to high = dynamics, left to right = section (Tutti in the middle), fist = cut-off.'), 9000);
+  toast(L('Caméra active — reculez à 1,5-2 m, buste et bras visibles. Main DROITE : battez la mesure (l’ampleur donne la nuance). Main GAUCHE ouverte, montée ou baissée lentement = nuance ; index pointé vers un côté = pupitre (centre = Tutti) ; poing fermé = coupure.', 'Camera on — step back 1.5-2 m, chest and arms in view. RIGHT hand: beat time (size = dynamics). LEFT hand open, slowly raised or lowered = dynamics; index pointing to a side = section (centre = Tutti); closed fist = cut-off.'), 9000);
 }
 // boucle caméra → worker : chaque nouvelle image, si le worker est libre (sinon l'image est sautée)
 function loopWorker(now, meta) {
@@ -266,7 +266,7 @@ export function processResults(hr, pr, nowMs) {
     const PRED = .04, px = fx + clamp(fbx.dx * PRED, -.08, .08), py = fy + clamp(fby.dx * PRED, -.08, .08);
     S.tx = px * innerWidth; S.ty = py * innerHeight; S.bx = S.tx; S.by = S.ty; T.vx = fbx.dx; T.vy2 = fby.dx; T.batT = t;
     S.hist.push({ t, x: px * innerWidth / innerHeight, y: py }); while (S.hist.length && t - S.hist[0].t > 1.4) S.hist.shift();
-    detectBeat(bp.y / unit, t);
+    detectBeat(bp.y / unit, t, bp.src);
   } else { fbx.reset(); fby.reset(); T.down = false; }
 
   /* --- NUANCE : hauteur du bras/de la main gauche --- */
@@ -275,19 +275,31 @@ export function processResults(hr, pr, nowMs) {
   else if (left) h = (.55 - left[9].y) / .18;
   // bras gauche relâché le long du corps (sans main visible) = inactif : la nuance reste où elle est
   if (h !== null && !left && h < -2.1) h = null;
-  if (h !== null) {
+  // la main gauche ne règle la nuance que si elle est OUVERTE et posée (geste lent, volontaire) : un chef
+  // qui bat en miroir des deux mains ne fait plus « pomper » le volume à chaque temps
+  const lvy = h !== null && T.hPrev != null ? Math.abs(h - T.hPrev) / Math.max(.016, t - (T.hT || t)) : 0;
+  T.hPrev = h; T.hT = t;
+  T.lvy = (T.lvy || 0) + (lvy - (T.lvy || 0)) * .3;
+  const leftShape = left ? handShape(left) : null;
+  const leftDyn = h !== null && leftShape === 'ouverte' && T.lvy < 2.2;
+  if (leftDyn) {
     const k = clamp((h + 1.7) / 2.9, 0, 1);                                     // hanche ≈ pp · épaules ≈ mf · au-dessus de la tête ≈ ff
     T.dyn = fdyn.f(k, t);
-    S.railDb = lerp(-18, 3, T.dyn); S.railHold = t + .5;
+    S.railDb = lerp(-18, 3, T.dyn); S.railHold = t + .8;
   } else { T.dyn = null; fdyn.reset(); }
+  // sinon : l'ampleur de VOTRE battue (en largeurs d'épaules) donne la nuance, comme à la souris
+  if (bp && !leftDyn) S.dbTarget = lerp(-16, 3, clamp((T.range - .3) / 1.3, 0, 1));
 
   /* --- MAIN GAUCHE : de gauche à droite = choix du pupitre, poing fermé = coupure --- */
-  T.lstate = left ? handShape(left) : (h !== null ? 'bras' : 'aucune');
-  if (left && T.lstate === 'poing') {
+  T.lstate = left ? leftShape : (h !== null ? 'bras' : 'aucune');
+  if (left && T.lstate !== 'poing') T.openT = t;                                  // dernière fois que la main était ouverte
+  const raised = h !== null && h > -1.1;                                           // main au moins à hauteur de poitrine
+  if (left && T.lstate === 'poing' && raised && t - (T.openT || -9) < 1.2) {       // la main vient de se fermer
     if (!T.fistSince) T.fistSince = t;
-    if (t - T.fistSince > .22 && !T.cutDone) { T.cutDone = true; cutoffCb && cutoffCb(); }
-  } else { T.fistSince = 0; T.cutDone = false; }
-  if (h !== null && T.lstate !== 'poing') {
+    if (t - T.fistSince > .25 && !T.cutDone) { T.cutDone = true; cutoffCb && cutoffCb(); }
+  } else if (!left || T.lstate !== 'poing') { T.fistSince = 0; T.cutDone = false; }
+  // 1) choix du pupitre : seulement en POINTANT de l'index (geste volontaire), maintenu 0,45 s
+  if (h !== null && left && T.lstate === 'index') {
     let c;
     if (body && vis(LW)) c = ((body.cx - LW.x) / body.sw + 2.4) / 3.2;        // bras tendu à gauche = 0 … main passée à droite du buste = 1
     else c = (1 - left[9].x - .5) * 1.4 + .5;
@@ -319,9 +331,12 @@ function refineBottom(tb) {
   const off = .5 * (p0.y - p2.y) / d;                    // sommet de la parabole, en fraction d'image
   return off > 0 ? p1.t + off * (p2.t - p1.t) : p1.t + off * (p1.t - p0.t);
 }
-function detectBeat(y, t) {
+function detectBeat(y, t, src) {
   const dt = t - T.tPrev; T.tPrev = t;
-  if (dt <= 0 || dt > .25) { T.y = y; T.vy = 0; T.down = false; T.topY = y; return; }
+  if (dt <= 0 || dt > .25) { T.y = y; T.vy = 0; T.down = false; T.topY = y; T.src = src; return; }
+  // la main devient floue au moment le plus rapide du geste : le suivi passe de la main au poignet (ou
+  // l'inverse) ; ce saut de position n'est PAS un mouvement → on ne calcule pas de vitesse à travers lui
+  if (src !== T.src) { T.src = src; T.y = y; if (T.down) { T.botY = Math.max(T.botY, y); } return; }
   const vy = (y - T.y) / dt; T.y = y;
   T.vy += (vy - T.vy) * (1 - Math.exp(-dt * 30));
   T.ys.push({ t, y }); while (T.ys.length && t - T.ys[0].t > 2) T.ys.shift();

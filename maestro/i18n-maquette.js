@@ -35,7 +35,7 @@ const D = {
 };
 // libellés réécrits en direct par la maquette
 const P = [
-  [/^Cue — · Libre$/, 'Cue — · Free'], [/Libre/g, 'Free'], [/^Chef : /, 'Conductor: '], [/à l’écoute/g, 'listening'], [/concert à l’arrêt/g, 'concert stopped'],
+  [/^Cue — · Libre$/, 'Cue — · Free'], [/Libre/g, 'Free'], [/^Chef : /, 'Conductor: '], [/^Musique : /, 'Music: '], [/à l’écoute/g, 'listening'], [/concert à l’arrêt/g, 'concert stopped'],
   [/^Écran : /, 'Screen: '], [/déployé/g, 'down'], [/replié/g, 'up'], [/descend/g, 'lowering'], [/remonte/g, 'rising'], [/Photo active/g, 'Photo on'],
   [/Visuel par défaut/g, 'Default visual'], [/^Chef — /, 'Conductor — '], [/^Synchro : /, 'Sync: '], [/seule/g, 'alone'], [/connectée/g, 'connected'],
   [/Nuit étoilée|Forêt enchantée|Cathédrale|Océan|Galaxie|Tutti plein feu|Ouverture|Feu/g, m => D[m] || m]

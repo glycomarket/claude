@@ -321,9 +321,9 @@ export function buildUI(api) {
       const d = document.createElement('div'); d.id = 'mRegieGuide';
       d.innerHTML = `<div class="card mg"><h3>${L('Premiers pas en régie', 'Lighting desk: first steps')}</h3><ol>
         <li>${L('<b>Cue list</b> : les ambiances toutes prêtes (touches <kbd>1</kbd>–<kbd>8</kbd> avec Maj). Commencez par là.', '<b>Cue list</b>: ready-made looks (<kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>8</kbd>). Start here.')}</li>
-        <li>${L('<b>Couleurs</b> : touches <kbd>6</kbd> à <kbd>0</kbd> ; suivez la nuance du chef (bleu = piano, blanc = tutti).', '<b>Colours</b>: keys <kbd>6</kbd> to <kbd>0</kbd>; follow the conductor’s dynamics (blue = piano, white = tutti).')}</li>
+        <li>${L('<b>Couleurs</b> : touches <kbd>6</kbd> à <kbd>0</kbd> ; suivez la nuance de la musique (bleu = piano, blanc = tutti).', '<b>Colours</b>: keys <kbd>6</kbd> to <kbd>0</kbd>; follow the music’s dynamics (blue = piano, white = tutti).')}</li>
         <li>${L('<b>Effets</b> : <kbd>Espace</kbd> flash sur un accent, <kbd>B</kbd> noir sur la coupure, <kbd>P</kbd> pulsation sur le tempo.', '<b>Effects</b>: <kbd>Space</kbd> flash on an accent, <kbd>B</kbd> blackout on the cut-off, <kbd>P</kbd> pulse on the beat.')}</li>
-        <li>${L('<b>Poursuites</b> : <kbd>1</kbd>–<kbd>5</kbd> allument les pupitres ; éclairez celui que le chef met en solo.', '<b>Follow spots</b>: <kbd>1</kbd>–<kbd>5</kbd> light the sections; light the one the conductor features.')}</li></ol>
+        <li>${L('<b>Poursuites</b> : <kbd>1</kbd>–<kbd>5</kbd> allument les pupitres ; éclairez celui qui a la mélodie.', '<b>Follow spots</b>: <kbd>1</kbd>–<kbd>5</kbd> light the sections; light the one carrying the melody.')}</li></ol>
         <div style="text-align:center;margin-top:12px"><button class="mCTA" style="min-width:200px">${L('Compris', 'Got it')}</button></div></div>`;
       d.querySelector('button').onclick = () => d.remove(); document.body.appendChild(d);
     },

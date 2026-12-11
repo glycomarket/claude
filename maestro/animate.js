@@ -119,12 +119,19 @@ export function installAnimation() {
   const SEC_POS = { violons: [-13.6, -2.8], violoncelles: [-14, 3.2], bois: [-17.8, 0], cuivres: [-19.6, -3.6] };
   let condCut = 0, condEnd = 0, sR = null, sL = null, cL = null, lastT = 0, held = null;
   window.__mCond = (g, fwd, side, up, w, N, live) => {
-    // webcam : le chef recopie vos deux mains (main gauche lissée)
+    // webcam : le chef recopie vos deux mains — lissées et gardées dans des positions de bras plausibles
+    // (une détection hésitante ne le fait plus trembler ni partir dans une pose impossible)
     if (S.mode === 'camera' && (TRACK.bat || TRACK.leftPt)) {
+      const now = nowS(), dt = clamp(now - lastT || .016, 0, .1); lastT = now;
       const R = TRACK.bat ? { x: S.bx / innerWidth, y: S.by / innerHeight } : null, L0 = TRACK.leftPt;
-      if (R) w.copy(g).addScaledVector(fwd, .42 - Math.max(0, .45 - R.y) * .15).addScaledVector(side, .16 + (R.x - .62) * 1.0).addScaledVector(up, .1 + (.48 - R.y) * 1.0);
-      if (L0) { cL = cL ? [cL[0] + (L0.x - cL[0]) * .3, cL[1] + (L0.y - cL[1]) * .3] : [L0.x, L0.y]; N.copy(g).addScaledVector(fwd, .38).addScaledVector(side, -.24 + (cL[0] - .38) * .9).addScaledVector(up, .02 + (.5 - cL[1]) * 1.0); }
-      sR = sL = null;
+      const tR = R ? [.42 - Math.max(0, .45 - R.y) * .15, clamp(.16 + (R.x - .62) * 1.0, -.12, .55), clamp(.1 + (.48 - R.y) * 1.0, -.38, .48)] : (sR || [.36, .2, .02]);
+      if (L0) cL = cL ? [cL[0] + (L0.x - cL[0]) * .3, cL[1] + (L0.y - cL[1]) * .3] : [L0.x, L0.y];
+      const tL = L0 ? [.38, clamp(-.24 + (cL[0] - .38) * .9, -.55, .12), clamp(.02 + (.5 - cL[1]) * 1.0, -.38, .48)] : (sL || [.3, -.2, -.02]);
+      const a = 1 - Math.exp(-dt * 22), b = 1 - Math.exp(-dt * 10);
+      sR = sR ? sR.map((v, i) => v + (tR[i] - v) * a) : tR.slice();
+      sL = sL ? sL.map((v, i) => v + (tL[i] - v) * b) : tL.slice();
+      w.copy(g).addScaledVector(fwd, sR[0]).addScaledVector(side, sR[1]).addScaledVector(up, sR[2]);
+      N.copy(g).addScaledVector(fwd, sL[0]).addScaledVector(side, sL[1]).addScaledVector(up, sL[2]);
       return;
     }
     if (!S.started) return;

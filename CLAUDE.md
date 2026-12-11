@@ -13,6 +13,12 @@
   par `maestro/i18n-maquette.js`. Tout nouveau texte visible passe par `L()`.
 - Paramètres du jeu : `piece`, `role`, `embed=1` (lancé depuis le site : carte de départ seule), `mode=cam|mouse`,
   `battue=temps|mesure`, `niveau=debutant|musicien|maestro`, `lang`, `room`/`host`, `twoscreens`, `display=console`, `q`.
+  Caméra : jamais activée d'office ; seulement `?mode=cam` ou le dernier choix enregistré (`maestro-mode`, rôles chef/solo).
+- Ingénieur lumière seul (`role=regie` sans code de salle) : l'orchestre joue au tempo écrit (`S.auto`), la console est
+  à l'utilisateur ; la ligne d'état affiche « Musique : » (`window.__noChef`, patch sur `#fb1`).
+- Webcam (`js/tracking.js`) : battue = main droite seulement (changement de main ou de repère → réinitialisation, pas de
+  faux ictus) ; nuance = main gauche OUVERTE et lente, sinon amplitude de la battue ; pupitre = index tendu de la main
+  gauche ; coupure = poing LEVÉ précédé d'une main ouverte (< 1,2 s), tenu 0,25 s. Chef animé : cibles lissées et bornées.
 - Qualité : 4 niveaux (`ultra`, `haute`, `fluide`, `eco`) ; Haute, Fluide et Éco à la définition NATIVE de l'écran
   (devicePixelRatio, ≤ 2) — ils ne diffèrent que par les effets ; Ultra = suréchantillonnage ×1,5 (≤ 8,3 Mpx). Ombres
   recalculées 1 image sur 1/2/3/3 (Ultra/Haute/Fluide/Éco). Bouton « Qualité » : Auto → Ultra → Haute → Fluide → Éco
@@ -20,10 +26,16 @@
   attend 2 mesures lentes de suite et ne descend pas sous 85 % de la définition de l'écran sur ordinateur.
 - Lumière automatique (`maestro/lights.js`, touche L) : style « Concert » par défaut (réaliste, piloté par la musique
   entendue : `S.loud`, `S.bright`, `S.onset` calculés dans `readBands`), style « Spectacle » (ancien jeu de gobos).
+  En Concert la lumière vit avec la musique : familles de palettes qui alternent toutes les 8 mesures (douce, éclatante,
+  sombre, lyrique), gobos activés selon le volume (fond / sol / salle), motif changé toutes les 16 mesures, accent du
+  1er temps, poursuites qui balaient les pupitres. Patch maquette `window.__arch` / `__archTint` : en Concert les
+  projecteurs d'architecture restent sobres (plus de façades de loges orange saturé).
 - Rendu (`maestro/perf.js`, une seconde après le placement de l'orchestre) : découpage spatial des grands groupes
   d'instances (fauteuils : 5 M des 6,8 M de triangles) en blocs 12×10×12 m pour l'élimination hors champ ; fusion du
   décor fixe par matériau et zone de 16 m (garde-fou : défusion si une pièce bouge ou si un parent est masqué) ;
   précompilation des shaders. `?nochunk=1` / `?nomerge=1` pour comparer. Moteur exposé : `window.__three`.
+- Tours de loges (`maestro/boxes.js`) : rampes laiton, rainures de parapet, spots encastrés sous les plafonds de loge,
+  filets LED verticaux (4 maillages fusionnés, constructeurs de la maquette r169) ; allumage lié à `house` (`updateBoxes`).
 - Diagnostic (`maestro/diag.js`) : carte graphique réelle (logiciel / intégrée / dédiée), touche D ou badge « Image ».
 - Répétition guidée (`maestro/rehearsal.js`, `S.rehearsal`) : gestes comptés sans lancer l'orchestre.
 - Menu scénarisé 3D (`maestro/scenario.js`, scène three r160 séparée, rendu à la demande, libérée à l'entrée) :
@@ -35,6 +47,8 @@
   fusionnées par matériau, textures peintes sur canvas (couleur + normal + métal/rugosité pour les couvertures gaufrées),
   2 ombres recalculées seulement quand un objet bouge. Les partitions sont des livres reliés qui s'ouvrent au choix.
   Clavier du menu : Entrée / Échap / ← → (routées par `window.__scnKey` depuis `addon.js`).
+  Post-traitement de la loge (ordinateur, vraie carte graphique, qualité ≠ Éco/Fluide) : MSAA 4×, GTAO (sprites et
+  transparents exclus), bloom des ampoules (seuil 1,15), vignettage ; abandonné après 8 images lentes. `?nopost=1` / `?post=1`.
 - Battue à la mesure (`js/audio.js`, `ictus`) : seul le 1er temps compte ; les temps intermédiaires du schéma (vus par la
   webcam) sont reconnus par l'écart depuis le dernier 1er temps (< (n−1)/n mesure) puis par la position dans la mesure, et
   ignorés (`S.subN`, évènement `subbeat`) ; levée d'un temps ou d'une mesure acceptée ; geste oublié = intervalle divisé

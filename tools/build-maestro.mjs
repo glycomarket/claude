@@ -24,6 +24,11 @@ const PATCHES = [
   // pause sous le menu plein écran (window.__pause3d), bouton Qualité qui parcourt les 4 niveaux
   ['fluide:{label:"Fluide",pr:()=>Math.min(devicePixelRatio,1.25),ao:!1,shadow:1024}}', 'fluide:{label:"Fluide",pr:()=>Math.min(devicePixelRatio,2),ao:!1,shadow:1024},eco:{label:"Éco",pr:()=>Math.min(devicePixelRatio,window.__ecoMax||2)*(window.__ecoScale||1),ao:!1,shadow:1024,sharp:.55}}'],
   ['Al=["ultra","haute","fluide"]', 'Al=["ultra","haute","fluide","eco"]'],
+  // éclairage d'architecture (tours de loges, murs) : en style « Concert » il reste discret et presque neutre
+  // (avant : 55 % de puissance teintée par la 2e couleur de la palette → tours orange vif pendant le concert)
+  // régie sans chef : la ligne d'état de la console parle de la musique, pas d'un chef absent
+  ['i("#fb1").textContent=`Chef : ', 'i("#fb1").textContent=`${window.__noChef?"Musique":"Chef"} : '],
+  ['for(let je of a)je.intensity=je.userData.base*Math.max(Nt,ct*.55),je.color.copy(te).lerp(be,Math.min(1,ct*1.1)).lerp(we,ct*.25);', 'for(let je of a)je.intensity=je.userData.base*Math.max(Nt,ct*(window.__arch??.55)),je.color.copy(te).lerp(be,Math.min(1,ct*1.1)*(window.__archTint??1)).lerp(we,ct*.25*(window.__archTint??1));'],
   ['ultra:{label:"Ultra 4K",pr:()=>Math.min(3,Math.max(devicePixelRatio,Math.sqrt(83e5/(Fn()*Bn()))))', 'ultra:{label:"Ultra",pr:()=>Math.max(Math.min(devicePixelRatio,2),Math.min(3,devicePixelRatio*1.5,Math.sqrt(83e5/(Fn()*Bn()))))'],
   // fluidité (tous appareils, surtout portables et puces graphiques intégrées) : pas de conservation forcée de
   // chaque image (la photo 4K lit l'image juste après l'avoir dessinée), MSAA 2× sur téléphone/tablette

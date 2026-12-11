@@ -18,6 +18,7 @@
 import { S, clamp, nowS, on, toast } from '../js/core.js';
 import { NET } from '../js/network.js';
 import { L } from '../js/i18n.js';
+import { meter, currentBPM } from '../js/audio.js';
 
 const EP = () => window.__ep;
 export const LIGHT = { auto: true, look: null, style: 'concert' };
@@ -42,7 +43,8 @@ function concertStep(ep, bar, spot) {
   const playing = S.phase === 'playing', fermata = S.phase === 'fermata', finished = S.phase === 'finished';
   const idle = !S.started || S.phase === 'idle';
   const prepping = S.prepT && now - S.prepT < 6 && !playing;
-  r.blackout = false; r.strobe = false; r.pulse = false; r.fade = 3500;            // fondus lents, aucun effet de discothèque
+  r.blackout = false; r.strobe = false; r.pulse = false; r.fade = 2500;            // fondus, aucun effet de discothèque
+  window.__arch = .28; window.__archTint = .35;                                        // architecture discrète, teinte légère
   // ---- ce que l'on entend : volume relatif, brillance, attaques ----
   const loudNow = S.loud ?? clamp((S.db + 18) / 21, 0, 1), brightNow = S.bright ?? .5;
   if (playing || fermata) {
@@ -56,15 +58,27 @@ function concertStep(ep, bar, spot) {
   let want = C.pal || 'ambre';
   if (finished) want = 'blanc';
   else if (idle) want = 'ambre';
-  else if (playing) want = C.loud < .26 && C.bright < .5 ? 'nuit' : C.loud > .68 && C.bright > .42 ? 'blanc' : 'ambre';
+  else if (playing) {
+    // famille de couleurs selon le caractère, alternée à chaque phrase de 8 mesures (la lumière « change »)
+    const fam = C.loud < .26 ? (C.bright < .5 ? ['nuit', 'cyan'] : ['cyan', 'nuit'])
+      : C.loud > .7 ? (C.bright > .45 ? ['blanc', 'ambre'] : ['rouge', 'feu'])
+      : C.bright > .55 ? ['ambre', 'rose'] : ['ambre', 'violet'];
+    want = fam[Math.floor(Math.max(0, bar) / 8) % 2];
+  }
   if (want !== C.want) { C.want = want; C.wantT = now; }
-  const stable = now - C.wantT > 2.5, longEnough = bar - C.palBar >= 8 || !C.pal || finished || idle;
+  const stable = now - C.wantT > 1.2, longEnough = bar - C.palBar >= 4 || !C.pal || finished || idle;
   if (C.want !== C.pal && stable && longEnough && (newBar || !playing)) {
     C.pal = C.want; C.palBar = bar;
     try { ep.setPalette(C.pal, false); } catch (_) { r.palette = C.pal; }
   }
   // gobos : seulement une texture douce et fixe sur le buffet d'orgue (« breakup » de théâtre)
-  Object.assign(r.gobo, { floor: false, room: false, back: true, mode: 'fixe', pat: 1 });
+  const live = playing || fermata;
+  const bpmF = clamp((currentBPM() || 100) / 100, .5, 2);
+  Object.assign(r.gobo, live ? {
+    back: true, floor: C.loud > .4, room: C.loud > .74,
+    mode: C.loud < .35 ? 'rotation' : C.loud < .7 ? 'balayage' : 'ballet',
+    pat: [1, 2, 4, 3][Math.floor(Math.max(0, bar) / 16) % 4]
+  } : { floor: false, room: false, back: true, mode: 'fixe', pat: 1 });
   // ---- niveaux cibles ----
   let tm, tb, th, thz, tw, tg, kh = 1.2;
   if (finished) {                                                    // accord final tenu, puis la salle se rallume pour les applaudissements
@@ -74,9 +88,10 @@ function concertStep(ep, bar, spot) {
   } else if (playing || fermata || S.phase === 'paused') {
     C.endT = 0;
     const L0 = C.loud, A0 = C.acc;
-    tm = .68 + .27 * L0 + .07 * A0;                                  // le plateau respire avec la musique
-    tb = .12 + .3 * L0 + .08 * A0 + (fermata ? .06 : 0);             // faisceaux visibles dans la brume aux tutti
-    thz = .22 + .2 * L0; tw = .5 + .22 * L0; tg = .1 + .22 * L0; th = .03;
+    const M = meter() || 4, vb = window.__vb ?? 0, barF = ((vb / M) % 1 + 1) % 1, down = Math.exp(-barF * M * 2.2) * L0;
+    tm = .66 + .28 * L0 + .07 * A0 + .06 * down;                     // le plateau respire avec la musique, appui sur le 1er temps
+    tb = .14 + .4 * L0 + .1 * A0 + .14 * down + (fermata ? .06 : 0);  // faisceaux plus présents dans les tutti
+    thz = .25 + .25 * L0; tw = .45 + .25 * L0 + .08 * Math.sin(vb / M * Math.PI / 2); tg = .14 + .4 * L0; th = .03;
     if (S.phase === 'paused') { tm = .78; tb = .12; }                 // coupure : la lumière reste, le son s'arrête
   } else if (prepping || (S.started && idle)) {                     // le chef est en place : la salle s'éteint doucement
     tm = .86; tb = .16; th = prepping ? .03 : .18; thz = .22; tw = .55; tg = .12; kh = .45;
@@ -86,7 +101,8 @@ function concertStep(ep, bar, spot) {
   let moved = 0;
   const ease = (o, key, v, kk) => { const d = (v - o[key]) * clamp(dt * kk, 0, 1); o[key] += d; moved += Math.abs(d); };
   ease(r, 'master', tm, 1.4); ease(r, 'beam', tb, 1.2); ease(r, 'house', th, kh); ease(r, 'haze', thz, .5); ease(r, 'width', tw, .8);
-  ease(r.gobo, 'lvl', tg, .8); r.gobo.speed += (.05 - r.gobo.speed) * .1;
+  ease(r.gobo, 'lvl', tg, .8); r.gobo.speed += ((live ? (.08 + .5 * C.loud) * bpmF : .05) - r.gobo.speed) * .1;
+  r.pulse = live && C.loud > .82;                                     // apogée : les projecteurs respirent sur les temps
   // ---- poursuites : le pupitre qui domine la musique (ou votre solo), le chef toujours éclairé ----
   if (r.sec) {
     const sel = S.section !== 'tutti' && spot ? spot[S.section] : null, B = S.bands || {};
@@ -94,8 +110,10 @@ function concertStep(ep, bar, spot) {
     if (spot && spot.violons === 'cuivres') share.cuivres = Math.max(B.violons ?? .5, B.bois ?? .5, B.cuivres ?? .5);   // brass band : un seul pupitre de cuivres
     for (const id of Object.keys(r.sec)) {
       const s = r.sec[id]; s.on = true;
-      const target = id === 'chef' ? .6 : sel ? (id === sel ? 1 : .2) : !(playing || fermata) ? .4 : .32 + .55 * clamp(share[id] ?? .5, 0, 1) * (.6 + .4 * C.loud);
-      ease(s, 'lvl', target, 1.6);
+      const ids = ['cordes', 'bois', 'cuivres', 'timbales'], i = ids.indexOf(id), M = meter() || 4, vb = window.__vb ?? 0;
+      const wave = i < 0 || !live ? 0 : Math.pow(Math.max(0, Math.cos(2 * Math.PI * ((vb / M) - i / ids.length))), 3) * C.loud;   // balayage d'un pupitre à l'autre
+      const target = id === 'chef' ? .6 : sel ? (id === sel ? 1 : .2) : !live ? .4 : .26 + .45 * clamp(share[id] ?? .5, 0, 1) * (.6 + .4 * C.loud) + .35 * wave;
+      ease(s, 'lvl', target, live ? 5 : 1.6);
     }
   }
   if (moved > 2e-4 && window.__render) window.__render();
@@ -123,6 +141,7 @@ function applyLook(ep, name) {
   r.gobo.pat = Lk.gobo.pat; LIGHT.gobo = Lk.gobo; LIGHT.width = Lk.width;
 }
 function showStep(ep, bar, spot) {
+  window.__arch = .55; window.__archTint = 1;
   const r = ep.S, now = nowS(), dt = Math.min(.1, now - lastT || .016); lastT = now;
   const playing = S.phase === 'playing', fermata = S.phase === 'fermata', idle = S.phase === 'idle' || !S.started;
   const dyn = clamp((S.db + 18) / 21, 0, 1);
