@@ -420,7 +420,7 @@ export function buildUI(api) {
     },
     // Coach : un conseil au plus toutes les 9 s, seulement s'il sert
     coach(now) {
-      if (!S.started || S.auto || S.role === 'regie' || now - (this.coachT || 0) < 9) return;
+      if (!S.started || S.auto || S.role === 'regie' || now - (this.coachT || 0) < (S.mode === 'camera' && S.phase === 'idle' ? 6 : 9)) return;
       let msg = null;
       const h = (S.errHist || []).filter(e => now - e.t < 8);
       if (S.phase === 'playing' && h.length >= 4) {
@@ -428,10 +428,19 @@ export function buildUI(api) {
         if (m < -w) msg = L('Vous pressez l’orchestre : laissez venir le temps.', 'You are rushing the orchestra: let the beat come to you.');
         else if (m > w) msg = L('Vous traînez : marquez le temps un peu plus tôt.', 'You are dragging: mark the beat a little earlier.');
       }
+      // caméra, avant le départ : dire ce qui manque au lieu de laisser attendre en silence
+      let camHint = false;
+      if (!msg && S.mode === 'camera' && (S.phase === 'idle' || S.phase === 'paused') && !S.rehearsal && performance.now() - (TRACK.camT || 0) > 5000) {
+        const T = TRACK, nowP = performance.now() / 1000; camHint = true;
+        if (!T.nres) msg = L('La détection des mains démarre… (quelques secondes la première fois)', 'Hand tracking is starting… (a few seconds the first time)');
+        else if (!T.bat && nowP - (T.batT || 0) > 2) msg = L('Montrez votre main droite à la caméra, paume vers l’écran, à 1,5-2 m, lumière de face.', 'Show your right hand to the camera, palm facing the screen, 1.5-2 m away, light on your face.');
+        else if ((T.fps || 30) < 7) msg = L(`Détection lente (${Math.round(T.fps || 0)} images/s) : fermez les autres onglets ou choisissez la qualité Éco. La souris et la touche J marchent aussi.`, `Slow tracking (${Math.round(T.fps || 0)} fps): close other tabs or pick Eco quality. Mouse and the J key also work.`);
+        else if (T.bat && !(S.prepT && nowP - S.prepT < 8)) msg = L('Battez franchement : descente rapide puis petit rebond. 1er geste = levée, le 2e lance l’orchestre (secours : touche J).', 'Beat clearly: quick drop then a small bounce. 1st gesture = upbeat, the 2nd starts the orchestra (fallback: J key).');
+      }
       if (!msg && S.mode === 'camera' && (S.phase === 'playing' || S.phase === 'fermata') && now - (TRACK.batT || now) > 1.5)
         msg = L('Main droite introuvable : reculez, bras dans le cadre, lumière de face.', 'Right hand not found: step back, arms in frame, light on your face.');
       if (!msg && S.phase === 'fermata') msg = L('Point d’orgue : reprenez la battue pour relancer l’orchestre.', 'Fermata: start beating again to restart the orchestra.');
-      if (msg) { this.coachT = now; toast(msg, 3800, 0); }
+      if (msg) { this.coachT = now; toast(msg, camHint ? 5200 : 3800, camHint ? 2 : 0); }   // (conseils caméra : affichés tout de suite, jamais en retard)
     },
     // panneau du haut, 10 fois par seconde, et seulement les valeurs qui ont changé (pas de mise en page inutile)
     hud(now) {

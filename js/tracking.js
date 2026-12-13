@@ -62,7 +62,8 @@ self.onmessage = async function (e) {
       var t0 = performance.now(), hr = hands.detectForVideo(bmp, ts);
       var nh = hr.landmarks ? hr.landmarks.length : 0;
       // squelette : à chaque image s'il manque une main, une image sur deux sinon
-      if (pose && (nh < 2 || (++frameN & 1) === 0 || !lastPose)) lastPose = pose.detectForVideo(bmp, ts);
+      var every = cost > 110 ? 4 : cost > 55 ? 3 : 2; frameN++;
+      if (pose && (!lastPose || frameN % every === 0 || (nh < 1 && frameN % 2 === 0))) lastPose = pose.detectForVideo(bmp, ts);
       cost += (performance.now() - t0 - cost) * .08;
       postMessage({ t: 'r', ts: m.ts, cost: cost, poseModel: poseModel, hr: { landmarks: hr.landmarks, handednesses: hr.handednesses || hr.handedness }, pr: lastPose ? { landmarks: lastPose.landmarks } : null });
       if (cost > 30 && poseModel === 'full' && !swapping) {        // appareil trop lent : squelette « lite »
@@ -75,7 +76,7 @@ self.onmessage = async function (e) {
 })();`;
 function restartWorker(delegate) {
   if (T.restarting || !T.running) return;
-  T.restarting = true; T.errN = 0;
+  T.restarting = true; T.errN = 0; T.restarts = (T.restarts || 0) + 1; T.lastRes = 0;
   try { T.worker && T.worker.terminate(); } catch (_) { }
   T.worker = null; T.workerP = null; T.busy = false;
   T.forceDelegate = delegate;
@@ -89,7 +90,7 @@ function startWorker() {
     w.onerror = () => { clearTimeout(timer); try { w.terminate(); } catch (_) { } res(null); };
     w.onmessage = e => {
       const m = e.data;
-      if (m.t === 'ready') { clearTimeout(timer); T.poseModel = m.poseModel; w.onmessage = onWorker; w.onerror = () => restartWorker('cpu'); res(w); }
+      if (m.t === 'ready') { clearTimeout(timer); T.poseModel = m.poseModel; T.readyT = performance.now(); w.onmessage = onWorker; w.onerror = () => restartWorker('cpu'); res(w); }
       else if (m.t === 'fail') { clearTimeout(timer); console.warn('worker MediaPipe', m.err); try { w.terminate(); } catch (_) { } res(null); }
     };
     const pm = QS.get('pose') || 'lite';
@@ -101,7 +102,8 @@ function onWorker(e) {
   T.busy = false; T.cost = m.cost; T.nres = (T.nres || 0) + 1; if (m.poseModel) T.poseModel = m.poseModel;
   // détection en échec à chaque image (contexte GPU perdu, pilote capricieux) : on relance le worker sur le processeur
   if (m.err) { T.err = m.err; T.errN = (T.errN || 0) + 1; if (T.errN > 12) restartWorker('cpu'); return; }
-  T.errN = 0; T.lastRes = performance.now();
+  T.errN = 0;
+  { const n = performance.now(); if (T.lastRes) T.fps = (T.fps || 10) + (1000 / Math.max(1, n - T.lastRes) - (T.fps || 10)) * .2; T.lastRes = n; S.camFps = T.fps; }
   T.latency = performance.now() - m.ts;
   if (!T.running) return;
   try { processResults(m.hr, m.pr, m.ts); } catch (er) { console.warn(er); }
@@ -194,7 +196,7 @@ function tickWorker(meta) {
     T.lastVT = v.currentTime; T.busy = true; T.busyT = performance.now();
     // instant réel de capture (si le navigateur le donne, et seulement s'il est plausible) : l'ictus est daté au plus juste
     const pn = performance.now(), ct = meta && meta.captureTime, ts = ct > 0 && ct <= pn && pn - ct < 150 ? ct : pn - 20;
-    const w = MOBILE ? 480 : 640, h = Math.round(w * v.videoHeight / v.videoWidth);   // téléphone : image plus petite, détection plus rapide
+    const w = MOBILE || (T.cost || 0) > 80 ? 448 : 640, h = Math.round(w * v.videoHeight / v.videoWidth);   // téléphone ou PC lent : image plus petite, détection plus rapide
     createImageBitmap(v, { resizeWidth: w, resizeHeight: h, resizeQuality: 'low' })
       .then(bmp => { if (!T.running || !T.worker) { bmp.close(); T.busy = false; return; } T.worker.postMessage({ t: 'f', bmp, ts }, [bmp]); })
       .catch(() => { T.busy = false; });
@@ -202,7 +204,7 @@ function tickWorker(meta) {
     T.busy = false;
     // aucun résultat depuis 10 s (worker planté) : relance sur le processeur. Le premier calcul sur la carte
     // graphique peut prendre 1-2 s (compilation) : ce n'est pas une panne.
-    if (performance.now() - (T.lastRes || T.camT || 0) > 10000) restartWorker('cpu');
+    if (performance.now() - (T.lastRes || Math.max(T.readyT || 0, T.camT || 0)) > 15000 && (T.restarts || 0) < 1) restartWorker('cpu');
   }
 }
 export function stopCamera() {
@@ -266,7 +268,9 @@ export function processResults(hr, pr, nowMs) {
   } else if (T.frame && t - T.frame.t < 2) body = T.frame;
   // rattacher chaque main au poignet le plus proche (sinon : étiquette MediaPipe)
   let right = null, left = null;
-  const HL = hr.landmarks || [], wristOK = P && (vis(lw) || vis(rw));
+  // poignets du squelette utilisés seulement si les épaules sont vues dans cette image (un squelette « fantôme »
+  // détecté sur une main seule rattachait la main au mauvais poignet)
+  const HL = hr.landmarks || [], wristOK = !!(P && vis(ls) && vis(rs) && (vis(lw) || vis(rw)));
   const dR = lm => vis(rw) ? dist(lm[0], rw) : 9, dL = lm => vis(lw) ? dist(lm[0], lw) : 9;
   const label = i => (hr.handednesses?.[i]?.[0]?.categoryName || hr.handedness?.[i]?.[0]?.categoryName || 'Left') === 'Left';   // image non miroir : « Left » = main droite de la personne
   if (HL.length >= 2 && wristOK) {
@@ -278,10 +282,11 @@ export function processResults(hr, pr, nowMs) {
     if (r0 !== r1) [right, left] = r0 ? [HL[0], HL[1]] : [HL[1], HL[0]];
     else [right, left] = HL[0][0].x < HL[1][0].x ? [HL[0], HL[1]] : [HL[1], HL[0]];   // même étiquette : la plus à gauche de l'image est la droite
   } else if (HL.length === 1) {
-    const isR = wristOK ? dR(HL[0]) < dL(HL[0]) : label(0);
-    if (isR) right = HL[0]; else left = HL[0];
+    // une seule main et pas de squelette (cadrage serré, peu de lumière) : c'est elle qui bat la mesure, quelle que
+    // soit l'étiquette gauche/droite de MediaPipe (avant : main classée « gauche » → aucune battue, attente infinie)
+    if (wristOK) { if (dR(HL[0]) < dL(HL[0])) right = HL[0]; else left = HL[0]; } else right = HL[0];
   }
-  if (S.swap) [right, left] = [left, right];
+  if (S.swap && !(HL.length === 1 && !wristOK)) [right, left] = [left, right];
   const swap = S.swap;
   const RW = swap ? lw : rw, RE = swap ? le : re, LW = swap ? rw : lw, RS0 = swap ? ls : rs;
   const RS = vis(RS0) ? RS0 : body ? (swap ? body.ls : body.rs) : null;          // épaule droite : dernière connue
@@ -314,7 +319,7 @@ export function processResults(hr, pr, nowMs) {
     S.tx = px * innerWidth; S.ty = py * innerHeight; S.bx = S.tx; S.by = S.ty; T.vx = fbx.dx; T.vy2 = fby.dx; T.batT = t;
     S.hist.push({ t, x: px * innerWidth / innerHeight, y: py }); while (S.hist.length && t - S.hist[0].t > 1.4) S.hist.shift();
     detectBeat(bp.y / unit, t, bp.src);
-  } else if (t - (T.batT || 0) > .2) { fbx.reset(); fby.reset(); T.down = false; }   // une image manquée ne casse pas le geste en cours
+  } else if (t - (T.batT || 0) > Math.max(.2, 2.5 / Math.max(1, T.fps || 30))) { fbx.reset(); fby.reset(); T.down = false; }   // une image manquée ne casse pas le geste en cours
 
   /* --- NUANCE : hauteur du bras/de la main gauche --- */
   let h = null;
@@ -381,7 +386,8 @@ function refineBottom(tb) {
 }
 function detectBeat(y, t, src) {
   const dt = t - T.tPrev; T.tPrev = t;
-  if (dt <= 0 || dt > .25) { T.y = y; T.vy = 0; T.down = false; T.topY = y; T.src = src; return; }
+  // (jusqu'à 0,6 s entre deux images : sur un PC lent la détection tourne à 2-4 i/s, les gestes doivent encore compter)
+  if (dt <= 0 || dt > .6) { T.y = y; T.vy = 0; T.down = false; T.topY = y; T.src = src; return; }
   // la main devient floue au moment le plus rapide du geste : le suivi passe de la main au poignet (ou
   // l'inverse) ; ce saut de position n'est PAS un mouvement → on ne calcule pas de vitesse à travers lui
   if (src !== T.src) { T.src = src; T.y = y; if (T.down) { T.botY = Math.max(T.botY, y); } return; }

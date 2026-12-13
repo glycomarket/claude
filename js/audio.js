@@ -498,7 +498,9 @@ export function tempoStep(dt, now) {
   if (S.phase === 'playing' && !S.auto && !S.remote && !(S.mode === 'camera' && S.batLost)) {
     // à la mesure, un geste oublié (une mesure sans battue) ne doit jamais arrêter l'orchestre
     const hold = unitBeats() > 1 ? Math.max(lvl().hold, 2.6) : lvl().hold;
-    const lim = Math.max(1.6, hold * barLen() / S.rate);
+    // (webcam lente : une partie des gestes n'est pas vue → l'orchestre attend un peu plus avant le point d'orgue)
+    const camSlack = S.mode === 'camera' && S.camFps ? clamp(3 / S.camFps, 0, 1.5) : 0;
+    const lim = Math.max(1.6, hold * barLen() / S.rate) + camSlack;
     // (un geste ignoré comme temps intermédiaire prouve que vous battez : jamais de point d'orgue pendant que vous dirigez)
     if (now - Math.max(S.lastIctus, Math.min(now, (S.lastGestT || 0) + barLen() / Math.max(.35, S.rate))) > lim) { S.phase = 'fermata'; S.fermataStart = now; }
   }

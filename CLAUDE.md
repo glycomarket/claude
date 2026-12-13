@@ -24,6 +24,13 @@
   le processeur après 12 erreurs ou 10 s sans résultat ; appariement global mains ↔ poignets ; repère du corps gardé
   2 s (squelette qui clignote = plus de faux temps) ; une image sans main ne casse plus le geste (0,2 s) ; nuance par
   l'ampleur de chaque geste, seulement pendant la battue. Chef : garde votre pose 1,5 s si les mains sont perdues.
+- Webcam, démarrage (V26) : une seule main sans épaules visibles = la main qui bat (avant : main classée « gauche »
+  par MediaPipe → attente infinie du premier geste) ; poignets utilisés seulement si les épaules sont vues ; images
+  espacées acceptées jusqu'à 0,6 s (`detectBeat`) ; détecteur allégé quand il est lent (image 448 px, squelette 1 image
+  sur 3-4) ; une seule relance du worker, 15 s après son démarrage réel ; priorité à la caméra (`window.__camCap` :
+  salle plafonnée à 20 i/s au démarrage du détecteur, 30/20/10 i/s si la détection passe sous 12/6 i/s) ; point d'orgue
+  retardé si la détection est lente (`S.camFps`) ; conseils caméra avant le départ (démarrage, main absente, détection
+  lente, battez franchement) en priorité sur les autres bulles.
 - Webcam (`js/tracking.js`) : battue = main droite seulement (changement de main ou de repère → réinitialisation, pas de
   faux ictus) ; nuance = main gauche OUVERTE et lente, sinon amplitude de la battue ; pupitre = index tendu de la main
   gauche ; coupure = poing LEVÉ précédé d'une main ouverte (< 1,2 s), tenu 0,25 s. Chef animé : cibles lissées et bornées.

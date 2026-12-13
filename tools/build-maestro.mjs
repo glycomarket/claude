@@ -44,7 +44,7 @@ const PATCHES = [
   ['document.getElementById("qual").textContent=e.label', 'document.getElementById("qual").textContent=window.__qLabel?window.__qLabel(i,e.label):e.label'],
   ['++El>25&&Os!=="fluide"&&', '++El>25&&Os!=="eco"&&'],
   ['Fs(Al[(Al.indexOf(Os)+1)%3])', 'Fs(Al[(Al.indexOf(Os)+1)%4])'],
-  ['!(Gn<=0)&&(Gn--,', '!(Gn<=0||window.__pause3d||window.__fcap&&i-(window.__lr||0)<window.__fcap)&&(window.__lr=i,Gn--,'],
+  ['!(Gn<=0)&&(Gn--,', '!(Gn<=0||window.__pause3d||(window.__fcap||window.__camCap)&&i-(window.__lr||0)<Math.max(window.__fcap||0,window.__camCap||0))&&(window.__lr=i,Gn--,'],
   ['wl.uniforms.time.value=i%1e3/1e3,di.render()', 'wl.uniforms.time.value=i%1e3/1e3,Kt.shadowMap.autoUpdate=!1,Kt.shadowMap.needsUpdate=(window.__sf=(window.__sf|0)+1)%(window.__shadowEvery||{ultra:1,haute:2,fluide:3,eco:3}[Os]||2)===0,di.render()'],
   // moteur exposé à la couche Maestro (diagnostic, optimisations du rendu)
   ['window.__goTo=Fo;', 'window.__goTo=Fo;window.__three={renderer:Kt,scene:cn,camera:nn,controls:Wn,composer:di,ao:Or,bloom:oM,grade:wl,rt:rM};'],

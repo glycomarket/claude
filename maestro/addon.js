@@ -163,6 +163,7 @@ function frame(ms) {
   if (frame.perfDone && window.__three) { updateAudience.dt = dt; updateAudience(window.__three.camera, now, S.phase === 'finished' && nowS() - (S.finishT || 0) < 9); }   // public : détail, regards, applaudissements
   if (frame.perfDone && window.__three) { updateLOD(window.__three.camera); const ep = EP(); updateBoxes(ep && ep.S ? ep.S.house : 1); }   // fauteuils lointains simplifiés, lumières des loges
   if (!S.started) { if (S.mode === 'camera' && window.__render) window.__render(); ui.draw(now); return; }
+  camPriority(dt);
   tempoStep(dt, now);
   if (S.phase === 'playing' || S.phase === 'fermata') { readBands(); const b = currentBPM(); if (S.phase === 'playing' && !S.auto) { S.bpmMin = Math.min(S.bpmMin ?? 999, b); S.bpmMax = Math.max(S.bpmMax ?? 0, b); S.dbMin = Math.min(S.dbMin, S.db); S.dbMax = Math.max(S.dbMax, S.db); } }
   governor(dt);
@@ -195,6 +196,21 @@ function driveHall(ms) {
   if (S.role !== 'regie') { ep.beat.nextCueBeat = 1e12; if (ep.beat.cue) ep.beat.cue = null; }
   // seul (aucun ingénieur lumière) : mise en lumière automatique + poursuite sur le pupitre choisi
   if (lightsActive()) lightsStep(Math.floor(B / meter()), SPOT);   // lumière (style Concert ou Spectacle) + poursuites
+}
+
+/* ---------- priorité à la caméra ----------
+   La détection des mains partage la machine avec le dessin de la salle. Si elle ralentit (< 12 images/s), les gestes
+   ne sont plus vus et l'orchestre attend « le premier geste » indéfiniment : on plafonne alors le dessin de la salle
+   (30 puis 20 i/s) pour lui laisser la place ; pendant le démarrage du détecteur, la salle est dessinée à 20 i/s.
+   La qualité choisie n'est pas modifiée ; le plafond se lève quand la détection est confortable. */
+const CP = { low: 0, ok: 0 };
+function camPriority(dt) {
+  if (S.mode !== 'camera') { if (window.__camCap) window.__camCap = 0; CP.low = CP.ok = 0; return; }
+  if (!TRACK.nres) { window.__camCap = 50; return; }                       // démarrage du détecteur
+  const f = TRACK.fps || 30;
+  if (f < 12) { CP.low += dt; CP.ok = 0; } else if (f > 20) { CP.ok += dt; CP.low = 0; } else { CP.low = CP.ok = 0; }
+  if (CP.low > 2) { CP.low = 0; window.__camCap = f < 6 ? 100 : window.__camCap ? 50 : 1000 / 30 - 2; }   // très lent : salle à 10 i/s le temps que la détection respire
+  if (CP.ok > 6 && window.__camCap) { CP.ok = 0; window.__camCap = window.__camCap > 40 ? 1000 / 30 - 2 : 0; }
 }
 
 /* ---------- gouverneur de fluidité : descend d'un cran si l'image passe sous ~42 i/s ---------- */
