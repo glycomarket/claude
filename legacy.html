@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Philharmonie de Noël</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+ VOICE   : solennel, chaleureux, féerique — un soir de concert de Noël.
+ IDEA    : le pupitre du chef dans une salle dorée (type Musikverein) décorée pour Noël.
+ PICTURE : la scène 3D plein écran, la battue lumineuse blanche par-dessus.
+ COLOUR  : nuit bordeaux, or des dorures, blanc neige ; vert sapin pour l'état actif.
+ TYPE    : Cormorant Garamond (titres, nuances), Jost (chiffres, réglages).
+*/
+:root{--wine:#2a0a10;--glass:rgba(28,8,12,.58);--line:rgba(255,214,150,.26);--gold:#f1c66b;--ivory:#fbf1de;--muted:#d9c3a3;--holly:#3fa36a;--red:#c8323a}
+*{box-sizing:border-box;margin:0;padding:0;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#0d0306;color:var(--ivory);font:15px/1.45 Jost,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%!important;height:100%!important}
+#guide{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(14px) saturate(1.25);-webkit-backdrop-filter:blur(14px) saturate(1.25);box-shadow:0 10px 34px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,236,200,.12)}
+#top{position:fixed;z-index:20;top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));display:flex;gap:8px;align-items:stretch;pointer-events:none}
+#brand{padding:8px 14px;display:flex;flex-direction:column;justify-content:center}
+#brand b{font:700 21px/1.05 'Cormorant Garamond',serif;color:var(--gold);letter-spacing:.3px}
+#brand span{font-size:12px;color:var(--muted)}
+#stats{flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 4px}
+.st strong em{font:600 12px/1 Jost,sans-serif;color:var(--gold);font-style:normal;margin-left:6px}
+.st{padding:2px 10px;border-left:1px solid var(--line)}
+.st:first-child{border-left:0}
+.st small{display:block;font-size:11px;color:var(--muted)}
+.st strong{display:block;font:600 19px/1.15 Jost,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st strong i{font:italic 700 22px/1 'Cormorant Garamond',serif;color:var(--gold)}
+#state-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#888;margin-right:6px;vertical-align:middle}
+/* nuance rail */
+#rail{position:fixed;z-index:20;left:max(10px,env(safe-area-inset-left));top:50%;transform:translateY(-50%);width:46px;height:min(250px,40vh);padding:8px 0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;border-radius:23px;touch-action:none;cursor:ns-resize}
+#rail .lab{font:italic 700 17px/1 'Cormorant Garamond',serif;color:var(--gold)}
+#track{position:relative;flex:1;width:6px;margin:8px 0;border-radius:3px;background:rgba(255,240,210,.18)}
+#fill{position:absolute;left:0;right:0;bottom:0;border-radius:3px;background:linear-gradient(0deg,#8fb8ff,#f1c66b,#ff5a4a)}
+#knob{position:absolute;left:50%;width:28px;height:28px;border-radius:50%;transform:translate(-50%,50%);background:radial-gradient(circle at 35% 30%,#fff,#e8b552);box-shadow:0 0 16px rgba(255,214,140,.85);border:2px solid #fff}
+/* bottom */
+#bottom{position:fixed;z-index:20;bottom:max(10px,env(safe-area-inset-bottom));left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));display:flex;gap:8px;align-items:flex-end;justify-content:center;pointer-events:none}
+#chips{display:flex;gap:6px;padding:6px;flex-wrap:wrap;justify-content:center;pointer-events:auto}
+.chip,.btn{font:500 14px/1 Jost,sans-serif;color:var(--ivory);background:rgba(255,230,190,.07);border:1px solid var(--line);border-radius:12px;min-height:40px;padding:0 13px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:background .2s,border-color .2s,transform .1s}
+.chip:active,.btn:active{transform:scale(.96)}
+.chip.on{background:linear-gradient(180deg,rgba(241,198,107,.38),rgba(170,110,30,.32));border-color:var(--gold);color:#fff}
+.chip .sw{width:9px;height:9px;border-radius:50%}
+#menuBtn{pointer-events:auto;min-height:52px;padding:0 16px;border-radius:16px}
+.btn.primary{background:linear-gradient(180deg,#d9a548,#8a5a17);border-color:#ffd98e;color:#1d0b02;font-weight:600}
+.btn.red{background:linear-gradient(180deg,#d2434b,#7d1219);border-color:#ff9aa0;font-weight:600}
+.btn.green{background:linear-gradient(180deg,#3fa36a,#1c5a37);border-color:#9fe0b8;font-weight:600}
+.btn:focus-visible,.chip:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* panel */
+#panel{position:fixed;z-index:30;top:max(10px,env(safe-area-inset-top));bottom:max(10px,env(safe-area-inset-bottom));right:max(10px,env(safe-area-inset-right));width:min(360px,calc(100vw - 20px));padding:16px;overflow-y:auto;touch-action:pan-y;transform:translateX(calc(100% + 30px));transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+#panel.open{transform:none}
+#panel h2{font:700 24px/1.1 'Cormorant Garamond',serif;color:var(--gold);margin-bottom:4px}
+#panel h3{font:600 12px/1 Jost,sans-serif;color:var(--muted);margin:16px 0 8px}
+#panel .row{display:flex;gap:6px;flex-wrap:wrap}
+#panel .row .btn{flex:1 1 auto;justify-content:center}
+#panel label.rng{display:block;font-size:13px;color:var(--ivory);margin:10px 0 2px}
+#panel label.rng span{float:right;color:var(--gold)}
+input[type=range]{width:100%;accent-color:#e8b552;height:28px}
+select,input[type=file]{width:100%;font:15px Jost,sans-serif;color:var(--ivory);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;padding:9px;margin-top:4px}
+#panel p{font-size:13px;color:var(--muted);margin-top:6px}
+#closePanel{position:absolute;top:10px;right:10px;min-height:40px}
+/* webcam */
+#cam{position:fixed;z-index:21;right:max(10px,env(safe-area-inset-right));bottom:calc(max(10px,env(safe-area-inset-bottom)) + 66px);width:200px;height:150px;border-radius:14px;overflow:hidden;display:none}
+#cam canvas{width:100%;height:100%;display:block}
+#cam.on{display:block}
+/* modal */
+#modal{position:fixed;z-index:40;inset:0;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at center,rgba(20,4,8,.25),rgba(8,1,3,.78));transition:opacity .5s}
+#modal.hide{opacity:0;pointer-events:none}
+#card{width:min(480px,100%);padding:26px 24px 22px;text-align:center}
+#card .kicker{font:italic 600 17px/1 'Cormorant Garamond',serif;color:var(--muted)}
+#card h1{font:700 clamp(34px,7vw,48px)/1.02 'Cormorant Garamond',serif;color:var(--gold);margin:8px 0 10px;text-wrap:balance}
+#card p{color:#ecdcc2;font-size:15px;margin-bottom:16px;text-wrap:pretty}
+#card .acts{display:grid;gap:8px}
+#card .acts .btn{justify-content:center;min-height:50px;font-size:16px}
+#card .note{font-size:12px;color:var(--muted);margin:12px 0 0}
+#load{font-size:13px;color:var(--muted);margin-top:10px}
+#toast{position:fixed;z-index:50;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 78px);transform:translate(-50%,-10px);max-width:min(520px,92vw);padding:11px 16px;font-size:14px;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media (max-width:720px){
+ #brand{display:none}
+ #stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:4px}
+ .st:nth-child(4){border-left:0}
+ .st strong{font-size:16px}.st strong i{font-size:19px}
+ .chip{padding:0 10px;font-size:13px;min-height:40px}
+ #cam{width:136px;height:102px;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 120px)}
+ #rail{width:40px}
+}
+
+/* --- V4 : menu, onglets, sélecteur de morceau, partition --- */
+#viewBtn{pointer-events:auto;min-height:52px;padding:0 16px;border-radius:16px}
+.tabs{display:flex;gap:4px;margin:12px 0 4px;padding:4px;border-radius:12px;background:rgba(0,0,0,.25)}
+.tab{flex:1;font:600 13px/1 Jost,sans-serif;color:var(--muted);background:none;border:0;border-radius:9px;padding:9px 4px;cursor:pointer}
+.tab.on{background:linear-gradient(180deg,rgba(241,198,107,.35),rgba(170,110,30,.3));color:#fff}
+.pane{display:none}.pane.on{display:block}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{flex:1 1 40%;font:500 13px/1.2 Jost,sans-serif;color:var(--ivory);background:rgba(255,230,190,.07);border:1px solid var(--line);border-radius:10px;padding:10px 8px;cursor:pointer;min-height:40px}
+.seg button.on{background:linear-gradient(180deg,rgba(241,198,107,.4),rgba(170,110,30,.32));border-color:var(--gold);color:#fff}
+#card{width:min(620px,100%)}
+.pieces{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 14px}
+.piece{position:relative;text-align:left;padding:14px 14px 12px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(160deg,rgba(255,230,190,.08),rgba(0,0,0,.25));color:var(--ivory);cursor:pointer;transition:border-color .2s,transform .15s,background .2s}
+.piece:hover{transform:translateY(-2px);border-color:rgba(241,198,107,.6)}
+.piece.on{border-color:var(--gold);background:linear-gradient(160deg,rgba(241,198,107,.28),rgba(120,60,10,.25));box-shadow:0 0 0 1px rgba(241,198,107,.4),0 8px 24px rgba(0,0,0,.35)}
+.piece:has(.tag) b{padding-right:78px}
+.piece b{display:block;font:700 19px/1.1 'Cormorant Garamond',serif;color:var(--gold);margin-bottom:5px}
+.piece small{display:block;font-size:12px;color:var(--muted);line-height:1.35}
+.piece .tag{position:absolute;top:10px;right:10px;font:600 10px/1 Jost,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#1d0b02;background:var(--gold);border-radius:6px;padding:4px 6px}
+.opts{display:flex;gap:10px;margin-top:12px}
+.opts label{flex:1;font-size:12px;color:var(--muted);text-align:left}
+.opts select{padding:7px;font-size:14px}
+#score{position:fixed;z-index:19;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 72px);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 70px);width:min(300px,28vw);padding:10px;display:none;flex-direction:column;gap:8px}
+#score.on{display:flex}
+#score header{display:flex;flex-direction:column}
+#score header b{font:700 15px/1.15 'Cormorant Garamond',serif;color:var(--gold)}
+#score header span{font-size:11px;color:var(--muted)}
+#scoreImgWrap{flex:1;min-height:0;border-radius:8px;overflow:hidden;background:#f6efdc;cursor:zoom-in}
+#scoreImg{width:100%;height:100%;object-fit:contain;display:block}
+#score.big{width:min(760px,92vw);left:50%;right:auto;transform:translateX(-50%);z-index:35}
+#score.big #scoreImgWrap{cursor:zoom-out}
+#score nav{display:flex;gap:6px;align-items:center}
+#score nav .btn{min-height:34px;padding:0 10px}
+#score nav span{flex:1;text-align:center;font-size:12px;color:var(--muted)}
+#scoreFollow.on{border-color:var(--gold);color:#fff}
+@media (max-width:720px){.pieces{grid-template-columns:1fr}#score{width:46vw;top:auto;height:42vh}#viewBtn{min-height:44px;padding:0 10px}#viewName{display:none}}
+
+/* --- V5 : postes, salle à deux, console lumière --- */
+.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 10px}
+.roles button{padding:10px 8px;border-radius:12px;border:1px solid var(--line);background:rgba(255,230,190,.06);color:var(--ivory);cursor:pointer;text-align:center}
+.roles button b{display:block;font:600 14px/1.2 Jost,sans-serif}.roles small{font-size:11px;color:var(--muted)}
+.roles button.on{border-color:var(--gold);background:linear-gradient(180deg,rgba(241,198,107,.32),rgba(170,110,30,.25))}
+.netbox{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;align-items:center}
+.netbox input{flex:1 1 160px;font:600 16px 'Jost',monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--ivory);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;padding:10px}
+.netbox small{flex-basis:100%;font-size:11px;color:var(--muted);text-align:left}
+#netStatus{padding:8px 12px;display:flex;align-items:center;gap:7px;font-size:12px;white-space:nowrap;pointer-events:auto}
+#netStatus span{width:9px;height:9px;border-radius:50%;display:inline-block}
+#regie{position:fixed;z-index:22;left:50%;transform:translateX(-50%);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 66px);width:min(1060px,calc(100vw - 20px));padding:8px 12px;max-height:34vh;overflow:auto}
+#regie header{display:flex;align-items:center;gap:10px;margin-bottom:6px}#regie header b{font:700 17px 'Cormorant Garamond',serif;color:var(--gold)}#regie header span{flex:1;font-size:11px;color:var(--muted)}
+.dmxgrid{display:grid;grid-template-columns:1.3fr 1.2fr .9fr .9fr 1fr;gap:12px}
+@media (max-width:820px){.dmxgrid{grid-template-columns:1fr 1fr}}
+#regie h4{font:600 11px Jost,sans-serif;color:var(--muted);margin:0 0 5px;letter-spacing:.04em;text-transform:uppercase}
+.dmxbtns{display:flex;flex-wrap:wrap;gap:5px}
+.dmxbtns button,.dmxbtns .btn{min-height:38px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:rgba(255,230,190,.07);color:var(--ivory);font:500 13px Jost,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.dmxbtns button[aria-pressed=true]{background:linear-gradient(180deg,rgba(241,198,107,.45),rgba(170,110,30,.35));border-color:var(--gold);color:#fff}
+.dmxbtns.sw button{width:36px;min-height:36px;padding:0;justify-content:center;font-size:0}
+.dmxbtns.sw span{width:18px;height:18px;border-radius:50%;box-shadow:0 0 8px rgba(255,255,255,.35)}
+.dmxbtns button,.dmxbtns .btn{min-height:34px}
+.dmxbtns .flash{background:linear-gradient(180deg,#ffe59a,#d9a548);color:#1d0b02;font-weight:700}
+.dmxbtns .black[aria-pressed=true]{background:#7d1219;border-color:#ff9aa0}
+.fad input{width:100%}
+body.role-regie #rail,body.role-regie #chips{display:none}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){#panel,#modal,#toast{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<canvas id="guide"></canvas>
+
+<header id="top">
+  <div id="netStatus" class="glass" hidden></div>
+  <div id="brand" class="glass"><b>Philharmonie de Noël</b><span id="brandSub">La Valse de Noël · 3/4</span></div>
+  <div id="stats" class="glass">
+    <div class="st"><small>Tempo</small><strong id="hTempo">♩ = 180</strong></div>
+    <div class="st"><small>Nuance</small><strong><i id="hDyn">mf</i></strong></div>
+    <div class="st"><small>Pupitre</small><strong id="hSec">Tutti</strong></div>
+    <div class="st"><small>Orchestre</small><strong id="hState"><span id="state-dot"></span>Attend</strong></div>
+    <div class="st"><small>Précision</small><strong><span id="hAcc">—</span><em id="hCombo"></em></strong></div>
+  </div>
+</header>
+
+<div id="rail" class="glass" title="Nuance : glisser vers le haut = forte">
+  <span class="lab">ff</span>
+  <div id="track"><div id="fill"></div><div id="knob"></div></div>
+  <span class="lab">pp</span>
+</div>
+
+<footer id="bottom">
+  <div id="chips" class="glass"></div>
+  <button id="viewBtn" class="btn glass" aria-label="Changer de vue" title="Changer de vue (V)">◉ <span id="viewName">Chef</span></button>
+  <button id="menuBtn" class="btn glass" aria-label="Réglages">☰ Réglages</button>
+</footer>
+
+<div id="cam" class="glass"><canvas id="camCanvas" width="320" height="240"></canvas></div>
+
+<aside id="panel" class="glass" aria-label="Réglages">
+  <button id="closePanel" class="btn" aria-label="Fermer">✕</button>
+  <h2>Pupitre du chef</h2>
+  <nav class="tabs" role="tablist">
+    <button class="tab on" data-tab="dir">Direction</button><button class="tab" data-tab="son">Son</button><button class="tab" data-tab="vue">Image</button><button class="tab" data-tab="aide">Aide</button>
+  </nav>
+
+  <section class="pane on" data-pane="dir">
+    <h3>Morceau</h3>
+    <select id="sPiece"></select>
+    <h3>Battue</h3>
+    <div class="seg" id="segPattern"><button data-p="1" class="on">Un geste par <span id="unitName">mesure</span></button><button data-p="m">Battue à <span id="meterN">3</span> temps</button></div>
+    <div class="row" style="margin-top:8px">
+      <button id="bCam" class="btn red">Démarrer la caméra</button>
+      <button id="bAuto" class="btn">Pilote auto : non</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button id="bSwap" class="btn">Inverser les mains : non</button>
+      <button id="bRestart" class="btn">Reprendre au début</button>
+    </div>
+    <label class="rng">Sensibilité de l'ictus <span id="vSens">1.0</span></label>
+    <input id="rSens" type="range" min="0.5" max="2" step="0.1" value="1">
+    <label class="rng">Amplitude pour fortissimo <span id="vAmp">1.0</span></label>
+    <input id="rAmp" type="range" min="0.5" max="2" step="0.1" value="1">
+    <label class="rng">Lissage du geste <span id="vSmooth">0.5</span></label>
+    <input id="rSmooth" type="range" min="0" max="0.9" step="0.05" value="0.5">
+    <p>Le tempo suit librement votre baguette (de ×0,35 à ×2,6 du tempo écrit) : accélérez, ralentissez, l'orchestre vous suit.</p>
+  </section>
+
+  <section class="pane" data-pane="son">
+    <h3>Source sonore</h3>
+    <select id="sSource">
+      <option value="piece">Enregistrement du morceau</option>
+      <option value="synth">Orchestre synthétique multipiste (valse, solo pur)</option>
+      <option value="files">Mes fichiers MP3…</option>
+    </select>
+    <input id="fAudio" type="file" accept="audio/*" multiple style="display:none">
+    <p>Un seul fichier : mixage complet. Quatre fichiers (un par pupitre dans le nom) : stems synchronisés, solo 100 % pur.</p>
+    <h3>Musiciens 3D (.glb)</h3>
+    <select id="sGlbSec"></select>
+    <input id="fGlb" type="file" accept=".glb,.gltf">
+    <p>Un modèle Mixamo/Sketchfab remplace les musiciens procéduraux du pupitre ; son animation suit le tempo.</p>
+  </section>
+
+  <section class="pane" data-pane="vue">
+    <h3>Point de vue</h3>
+    <div class="seg" id="segView"></div>
+    <h3>Affichage</h3>
+    <div class="row"><button id="bGuide" class="btn green">Guide de battue : oui</button><button id="bScoreT" class="btn green">Partition : oui</button></div>
+    <h3>Qualité graphique</h3>
+    <select id="sQual">
+      <option value="eco">Éco (sans ombres ni post-traitement)</option>
+      <option value="high" selected>Haute (ombres 2048, bloom, MSAA ×4)</option>
+      <option value="ultra">Ultra (ombres 4096 + projecteurs, SSAO)</option>
+    </select>
+  </section>
+
+  <section class="pane" data-pane="aide">
+    <h3>Diriger</h3>
+    <p><b>Souris / doigt</b> : un mouvement vers le bas puis un rebond = un temps. L'ampleur du geste donne la nuance. Arrêtez-vous : point d'orgue.</p>
+    <p><b>Caméra (mains + bras)</b> : placez-vous à 1,5–2 m, buste et bras visibles. <b>Main droite</b> = battue : chaque point bas du geste est un temps, l'orchestre suit votre tempo. <b>Main gauche, de bas en haut</b> = nuance (hanche = piano, épaules = mezzo, au-dessus de la tête = forte). <b>Main gauche, de gauche à droite</b> = choix du pupitre (5 zones, Tutti au centre ; tenez 0,5 s). <b>Poing gauche</b> = coupure : l'orchestre s'arrête, le temps suivant le relance. Bras gauche relâché le long du corps : rien ne change.</p>
+    <h3>À deux PC</h3>
+    <p>À l'accueil, un PC choisit <b>Chef d'orchestre</b>, l'autre <b>Ingénieur lumière</b>. L'un crée la salle (code MAES-1234), l'autre la rejoint. La régie entend l'orchestre suivre le chef et pilote poursuites, couleurs, flash, stroboscope, blackout et l'écran motorisé avec photo. En solo, la console lumière s'ouvre avec <b>L</b>.</p>
+    <h3>Clavier</h3>
+    <p><b>Entrée</b> ou <b>B</b> : battre un temps · <b>1 2 3 4</b> : solo · <b>0</b>/<b>Espace</b> : Tutti · <b>↑ ↓</b> : nuance · <b>V</b> : changer de vue · <b>P</b> : partition · <b>A</b> : pilote auto · <b>M</b> : réglages · <b>Échap</b> : fermer.</p>
+  </section>
+</aside>
+
+<aside id="score" class="glass" aria-label="Partition">
+  <header><b id="scoreTitle">Partition</b><span id="scorePart"></span></header>
+  <div id="scoreImgWrap"><img id="scoreImg" alt="Page de la partition"></div>
+  <nav><button id="scorePrev" class="btn" aria-label="Page précédente">‹</button><span id="scorePage">1 / 18</span><button id="scoreFollow" class="btn on" title="Suivre la musique">Suivi auto</button><button id="scoreNext" class="btn" aria-label="Page suivante">›</button></nav>
+</aside>
+
+<div id="modal">
+  <div id="card" class="glass">
+    <div class="kicker">Ce soir, à la Philharmonie</div>
+    <h1 id="cardTitle">Prenez la baguette</h1>
+    <p id="cardText">Choisissez votre morceau. L'orchestre suit votre tempo, l'ampleur du geste donne la nuance, la main gauche met un pupitre en avant. Arrêtez-vous : point d'orgue.</p>
+    <div class="roles" id="roles" role="group" aria-label="Poste">
+      <button data-role="solo" class="on"><b>Pupitre complet</b><small>un seul PC</small></button>
+      <button data-role="chef"><b>Chef d’orchestre</b><small>PC 1 · webcam</small></button>
+      <button data-role="regie"><b>Ingénieur lumière</b><small>PC 2 · régie DMX</small></button>
+    </div>
+    <div id="netBox" class="netbox" hidden>
+      <input id="roomCode" placeholder="Code de salle (ex. MAES-4281)" maxlength="9" autocomplete="off" spellcheck="false">
+      <button id="bCreate" class="btn">Créer la salle</button><button id="bJoin" class="btn">Rejoindre</button><button id="bCopy" class="btn" title="Copier le code">⧉</button>
+      <small>Un PC crée la salle, l’autre la rejoint avec le même code. Les deux voient et entendent le même concert.</small>
+    </div>
+    <div id="pieces" class="pieces"></div>
+    <div class="acts">
+      <button id="goTouch" class="btn primary">Diriger à la souris ou au doigt</button>
+      <button id="goCam" class="btn red">Diriger avec la caméra (deux mains)</button>
+      <button id="goAuto" class="btn">Écouter le concert (pilote auto)</button>
+    </div>
+    <div class="opts">
+      <label>Vue <select id="sViewStart"></select></label>
+      <label>Qualité <select id="sQualStart"><option value="eco">Éco</option><option value="high">Haute</option><option value="ultra">Ultra</option></select></label>
+    </div>
+    <div id="load">Préparation de la salle…</div>
+  </div>
+</div>
+<div id="toast" class="glass"></div>
+
+<section id="regie" class="glass" hidden aria-label="Console lumière">
+  <header><b>Régie lumière · DMX</b><span>F flash · X blackout · L masquer</span><button id="dmxClose" class="btn" aria-label="Fermer">✕</button></header>
+  <div class="dmxgrid">
+    <div><h4>Poursuites</h4><div id="dmxSpots" class="dmxbtns"></div></div>
+    <div><h4>Couleur de la salle</h4><div id="dmxColors" class="dmxbtns sw"></div></div>
+    <div class="fad"><h4>Master</h4><input id="dmxMaster" type="range" min="0" max="1.4" step=".01" value="1"><h4>Faisceaux</h4><input id="dmxBeams" type="range" min="0" max="1.6" step=".01" value=".6"></div>
+    <div><h4>Effets</h4><div class="dmxbtns fx"><button id="dmxFlash" class="flash">Flash</button><button id="dmxStrobe" aria-pressed="false">Strobe</button><button id="dmxBlack" class="black" aria-pressed="false">Blackout</button></div></div>
+    <div><h4>Écran motorisé</h4><div class="dmxbtns"><button id="dmxScreen">▼ Descendre l’écran</button><label class="btn file">📷 Photo…<input id="dmxPhoto" type="file" accept="image/*" hidden></label></div></div>
+  </div>
+</section>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script>
+  // Filet de sécurité : si les modules ne se chargent pas (hors ligne, file://), on le dit clairement.
+  window.addEventListener('error', e => { const l = document.getElementById('load'); if (l && !window.__ready) l.textContent = 'Erreur de chargement : ' + (e.message || 'module introuvable') + (location.protocol === 'file:' ? ' — lancez un serveur local (python3 -m http.server).' : ''); });
+  setTimeout(() => { const l = document.getElementById('load'); if (l && !window.__ready && /Préparation/.test(l.textContent)) l.textContent = 'Chargement de Three.js… (connexion requise)'; }, 6000);
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "name": "philharmonie-maestro",
+  "private": true,
+  "description": "Maestro — direction d'orchestre sur la maquette Philharmonie Luxembourg 3D. Construire : npm install puis npm run build.",
+  "scripts": { "build": "node tools/build-maestro.mjs" },
+  "devDependencies": { "esbuild": "^0.20.0", "three": "0.160.0" }
+}
