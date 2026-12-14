@@ -8,7 +8,7 @@
 import { S, PIECE, SECTIONS, SEC_NAME, nowS, toast, on } from '../js/core.js';
 import { currentBPM, musicPhase, lvl, LEVELS } from '../js/audio.js';
 import { L, LANG, setLang } from '../js/i18n.js';
-import { drawCameraHUD, TRACK } from '../js/tracking.js';
+import { drawCameraHUD, TRACK, camStatus } from '../js/tracking.js';
 import { NET } from '../js/network.js';
 import HERO from './hero.jpg';
 import { meter } from '../js/audio.js';
@@ -376,7 +376,10 @@ export function buildUI(api) {
       if (waiting) {
         const armed = S.prepT && now - S.prepT < 3, up = lvl().upbeat, a = .65 + .35 * Math.sin(now * 4);
         g.fillStyle = `rgba(233,199,123,${armed ? 1 : a})`; g.font = `italic 500 ${Math.min(34, W / 24)}px 'Cormorant Garamond',serif`;
-        g.fillText(!up ? L('Premier geste : l’orchestre part avec vous', 'First gesture: the orchestra starts with you') : armed ? L('Levée ✓ — attaque au prochain geste !', 'Upbeat ✓ — downbeat on your next gesture!') : L('Un geste de levée… puis l’attaque', 'One upbeat gesture… then the downbeat'), W / 2, H * .27);
+        // caméra : tant qu'il manque quelque chose (personne, main, lumière…), la consigne dit quoi faire
+        const cst = S.mode === 'camera' && !armed ? camStatus(TRACK) : null;
+        if (cst && cst.level >= 1) { g.fillStyle = cst.level >= 2 ? '#ffd2b0' : '#f3e2b0'; g.font = `italic 500 ${Math.min(26, W / 30)}px 'Cormorant Garamond',serif`; g.fillText(cst.msg, W / 2, H * .27); }
+        else g.fillText(!up ? L('Premier geste : l’orchestre part avec vous', 'First gesture: the orchestra starts with you') : armed ? L('Levée ✓ — attaque au prochain geste !', 'Upbeat ✓ — downbeat on your next gesture!') : L('Un geste de levée… puis l’attaque', 'One upbeat gesture… then the downbeat'), W / 2, H * .27);
       }
       if (S.phase === 'playing' && this.lastPhase !== 'playing' && !S.auto) this.attT = now;
       this.lastPhase = S.phase;
@@ -430,12 +433,10 @@ export function buildUI(api) {
       }
       // caméra, avant le départ : dire ce qui manque au lieu de laisser attendre en silence
       let camHint = false;
-      if (!msg && S.mode === 'camera' && (S.phase === 'idle' || S.phase === 'paused') && !S.rehearsal && performance.now() - (TRACK.camT || 0) > 5000) {
-        const T = TRACK, nowP = performance.now() / 1000; camHint = true;
-        if (!T.nres) msg = L('La détection des mains démarre… (quelques secondes la première fois)', 'Hand tracking is starting… (a few seconds the first time)');
-        else if (!T.bat && nowP - (T.batT || 0) > 2) msg = L('Montrez votre main droite à la caméra, paume vers l’écran, à 1,5-2 m, lumière de face.', 'Show your right hand to the camera, palm facing the screen, 1.5-2 m away, light on your face.');
-        else if ((T.fps || 30) < 7) msg = L(`Détection lente (${Math.round(T.fps || 0)} images/s) : fermez les autres onglets ou choisissez la qualité Éco. La souris et la touche J marchent aussi.`, `Slow tracking (${Math.round(T.fps || 0)} fps): close other tabs or pick Eco quality. Mouse and the J key also work.`);
-        else if (T.bat && !(S.prepT && nowP - S.prepT < 8)) msg = L('Battez franchement : descente rapide puis petit rebond. 1er geste = levée, le 2e lance l’orchestre (secours : touche J).', 'Beat clearly: quick drop then a small bounce. 1st gesture = upbeat, the 2nd starts the orchestra (fallback: J key).');
+      if (!msg && S.mode === 'camera' && (S.phase === 'idle' || S.phase === 'paused') && !S.rehearsal && performance.now() - (TRACK.camT || 0) > 4000) {
+        const st = camStatus(TRACK), nowP = performance.now() / 1000;
+        if (st.level >= 1) { msg = st.msg; camHint = true; }
+        else if (st.k === 'ready' && nowP - (TRACK.readyHintT || 0) > 12) { TRACK.readyHintT = nowP; camHint = true; msg = L('Battez franchement : descente rapide puis petit rebond. 1er geste = levée, le 2e lance l’orchestre (secours : touche J).', 'Beat clearly: quick drop then a small bounce. 1st gesture = upbeat, the 2nd starts the orchestra (fallback: J key).'); }
       }
       if (!msg && S.mode === 'camera' && (S.phase === 'playing' || S.phase === 'fermata') && now - (TRACK.batT || now) > 1.5)
         msg = L('Main droite introuvable : reculez, bras dans le cadre, lumière de face.', 'Right hand not found: step back, arms in frame, light on your face.');

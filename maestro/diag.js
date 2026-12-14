@@ -72,7 +72,7 @@ export function installDiag(GOVREF) {
       L('Images/s : ', 'Frames/s: ') + fps.toFixed(0) + L('   pire image : ', '   worst frame: ') + worst.toFixed(0) + ' ms' + (window.__fcap ? L('   (plafond 30)', '   (30 cap)') : ''),
       L('Qualité : ', 'Quality: ') + q + (q === 'eco' ? ` ${Math.round((window.__ecoScale || .8) * 100)} %` : '') + L('   rendu : ', '   render: ') + res,
       L('Audio : latence de sortie ', 'Audio: output latency ') + Math.round(outLat() * 1000) + ' ms' + (A.ctx ? ` · ${A.ctx.sampleRate} Hz` : ''),
-      S.mode === 'camera' ? L('Caméra : détection ', 'Camera: detection ') + (TRACK.cost ? TRACK.cost.toFixed(0) : '?') + ' ms · ' + L('retard ', 'delay ') + (TRACK.latency ? TRACK.latency.toFixed(0) : '?') + ' ms · ' + (TRACK.worker ? 'worker' : L('fil principal', 'main thread')) : L('Caméra : éteinte', 'Camera: off'),
+      S.mode === 'camera' ? L('Caméra : détection ', 'Camera: detection ') + (TRACK.fps ? TRACK.fps.toFixed(0) : '?') + L(' i/s · ', ' fps · ') + (TRACK.cost ? TRACK.cost.toFixed(0) : '?') + ' ms · ' + L('retard ', 'delay ') + (TRACK.latency ? TRACK.latency.toFixed(0) : '?') + ' ms · ' + (TRACK.worker ? 'worker' : L('fil principal', 'main thread')) + (TRACK.roi ? ' · zoom' : '') : L('Caméra : éteinte', 'Camera: off'),
       L('Touche D : masquer', 'D key: hide')
     ].join('\n');
     worst = 0;

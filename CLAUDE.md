@@ -19,21 +19,22 @@
   (`embed=1&piece=…&role=listen|solo`) : le menu reprend aux coulisses (Écouter) ou au miroir (Diriger).
 - Ingénieur lumière seul (`role=regie` sans code de salle) : l'orchestre joue au tempo écrit (`S.auto`), la console est
   à l'utilisateur ; la ligne d'état affiche « Musique : » (`window.__noChef`, patch sur `#fb1`).
-- Webcam, robustesse (`js/tracking.js`) : vidéo attachée au document + pompe de secours 30 Hz si
-  `requestVideoFrameCallback` se tait ; heure de capture ignorée si invraisemblable (> 150 ms) ; worker relancé sur
-  le processeur après 12 erreurs ou 10 s sans résultat ; appariement global mains ↔ poignets ; repère du corps gardé
-  2 s (squelette qui clignote = plus de faux temps) ; une image sans main ne casse plus le geste (0,2 s) ; nuance par
-  l'ampleur de chaque geste, seulement pendant la battue. Chef : garde votre pose 1,5 s si les mains sont perdues.
-- Webcam, démarrage (V26) : une seule main sans épaules visibles = la main qui bat (avant : main classée « gauche »
-  par MediaPipe → attente infinie du premier geste) ; poignets utilisés seulement si les épaules sont vues ; images
-  espacées acceptées jusqu'à 0,6 s (`detectBeat`) ; détecteur allégé quand il est lent (image 448 px, squelette 1 image
-  sur 3-4) ; une seule relance du worker, 15 s après son démarrage réel ; priorité à la caméra (`window.__camCap` :
-  salle plafonnée à 20 i/s au démarrage du détecteur, 30/20/10 i/s si la détection passe sous 12/6 i/s) ; point d'orgue
-  retardé si la détection est lente (`S.camFps`) ; conseils caméra avant le départ (démarrage, main absente, détection
-  lente, battez franchement) en priorité sur les autres bulles.
-- Webcam (`js/tracking.js`) : battue = main droite seulement (changement de main ou de repère → réinitialisation, pas de
-  faux ictus) ; nuance = main gauche OUVERTE et lente, sinon amplitude de la battue ; pupitre = index tendu de la main
-  gauche ; coupure = poing LEVÉ précédé d'une main ouverte (< 1,2 s), tenu 0,25 s. Chef animé : cibles lissées et bornées.
+- Webcam (RÉÉCRITE en V27) — `js/tracking.js` = contrôleur (ouverture avec messages selon l'erreur, boucle d'images
+  rVFC + pompe 30 Hz, une seule image en vol, cadence du squelette 1/2-4, santé : relance sur le processeur après
+  10 erreurs ou 8 s sans résultat, 2 fois au plus, puis repli dans la page) + `js/camera/` :
+  `detector.js` (MediaPipe en worker, préchauffé sur une image noire, mains et squelette séparés, repli page),
+  `body.js` (PUR : repère du corps crédible = épaules ≥ 7 % de la hauteur ET nez au-dessus, sinon unité = 3,5 paumes ;
+  rôles des mains : poignets crédibles > main seule qui bat = baguette > continuité plafonnée ; ordre dans l'image,
+  étiquettes et côté du corps remettent les rôles en place ; coordonnées corrigées du format d'image),
+  `beat.js` (PUR : temps = point bas confirmé par une remontée ≥ 22 % de l'ampleur habituelle, daté par parabole ;
+  positions seulement → marche de 8 à 60 i/s), `link.js` (ictus, nuance, pupitre, coupure, `S.batLost` 0,35-4 s,
+  `camStatus()` : ce qui manque, en clair), `overlay.js` (aperçu : jauge de battue, ligne d'état, cadre de zoom).
+  ZOOM : quand le buste occupe < 3/4 de l'image, les mains sont cherchées dans un cadre autour du buste découpé en
+  pleine définition (personne loin : 0/40 → 40/40 mains vues) ; cadre stable, abandonné 1,5→30 s s'il rate
+  (`?zoom=0` pour comparer). Tests : `processResults(hr, pr, ms)` (poses de test avec nez !), `TRACK.stats`.
+  Gestes inchangés : battue main droite (ampleur = nuance), main gauche OUVERTE lente = nuance, index tenu 0,45 s =
+  pupitre, poing LEVÉ après main ouverte tenu 0,25 s = coupure. Priorité caméra (`__camCap`), point d'orgue retardé
+  (`S.camFps`), consigne de départ = état caméra tant qu'il manque quelque chose. Chef : garde la pose 1,5 s.
 - Qualité : 4 niveaux (`ultra`, `haute`, `fluide`, `eco`) ; Haute, Fluide et Éco à la définition NATIVE de l'écran
   (devicePixelRatio, ≤ 2) — ils ne diffèrent que par les effets ; Ultra = suréchantillonnage ×1,5 (≤ 8,3 Mpx). Ombres
   recalculées 1 image sur 1/2/3/3 (Ultra/Haute/Fluide/Éco). Bouton « Qualité » : Auto → Ultra → Haute → Fluide → Éco
@@ -122,7 +123,7 @@ mesure (doigt, souris, clavier ou webcam MediaPipe), l'orchestre suit tempo, nua
 | `js/core.js` | État global `S`, constantes, utilitaires, RNG déterministe (`srnd`/`spick`), bus `on/emit` |
 | `js/audio.js` | Moteur audio (enregistrement, orchestre synthétique 4 pistes, stems), tempo, ictus, jugement de précision |
 | `js/gestures.js` | Gestes souris/doigt (ictus anti-rebond, amplitude → nuance), battue 2D |
-| `js/tracking.js` | Webcam : MediaPipe Hands + Pose, boucle par image vidéo, One-Euro, ictus au point bas ; main droite = battue, main gauche = nuance (hauteur), index = solo, poing = Tutti |
+| `js/tracking.js` | Webcam (contrôleur) + `js/camera/` : détecteur MediaPipe en worker, lecture du corps, temps au point bas, liaison au jeu, aperçu |
 | `js/textures.js` | Textures procédurales : couleur, normal maps (Sobel), roughness maps, partitions |
 | `js/materials.js` | Bibliothèque de matériaux PBR partagés `M.*` |
 | `js/geometry.js` | `P()` / `merge()` : fusion multi-matériaux de pièces (vertex colors + groupes) |

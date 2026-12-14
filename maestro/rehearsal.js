@@ -20,7 +20,7 @@ body.m-mobile #mReh{top:52px;padding:10px 12px}body.m-mobile #mReh .now{font-siz
 function steps(cam) {
   const st = { beats: 0, dynLo: 9, dynHi: -9, sec0: S.section, secMoved: false, fist: false, big: false, small: false, seen: 0, bat: 0 };
   const list = cam ? [
-    { t: L('Placez-vous à 1,5-2 m : buste et bras dans le cadre', 'Stand 1.5-2 m away: chest and arms in frame'), ok: () => TRACK.pose0 && TRACK.pose0[11] && (st.seen += 1) > 20 },
+    { t: L('Placez-vous à 1,5-2 m : buste et bras dans le cadre', 'Stand 1.5-2 m away: chest and arms in frame'), ok: () => ((TRACK.pose0 && TRACK.pose0[11]) || TRACK.bat) && (st.seen += 1) > 15 },   // (cadrage serré sans squelette : la main suffit)
     { t: L('Levez la main droite : la baguette dorée la suit', 'Raise your right hand: the golden baton follows it'), ok: () => TRACK.bat && (st.bat += 1) > 20 },
     { t: S.beatMode === 'mesure' ? L('Battez 4 mesures : un grand geste par mesure (bas → rebond)', 'Beat 4 bars: one big gesture per bar (down → bounce)') : L('Battez 4 temps réguliers (bas → rebond)', 'Beat 4 steady beats (down → bounce)'), ok: () => st.beats >= 4 },
     { t: L('Main gauche OUVERTE : montez-la lentement (forte) puis baissez-la (piano)', 'Left hand OPEN: raise it slowly (forte), then lower it (piano)'), ok: () => { if (TRACK.dyn != null) { st.dynLo = Math.min(st.dynLo, TRACK.dyn); st.dynHi = Math.max(st.dynHi, TRACK.dyn); } return st.dynHi - st.dynLo > .5; } },
